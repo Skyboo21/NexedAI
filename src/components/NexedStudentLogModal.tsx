@@ -1,29 +1,29 @@
 // src/components/NexedStudentLogModal.tsx
 "use client";
 
-import { useMemo, useState } from "react";
 import {
-  CheckCircle2,
-  X,
-  AlertTriangle,
-  Zap,
-  FileText,
-  Brain,
-  PenTool,
-  Search,
-  Clock,
   AlertCircle,
-  Target,
-  Lightbulb,
-  Package,
-  BookOpen,
-  Calendar,
-  MessageSquare,
-  Send,
-  Printer,
-  Check,
+  AlertTriangle,
   ArrowRight,
+  BookOpen,
+  Brain,
+  Calendar,
+  Check,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Lightbulb,
+  MessageSquare,
+  Package,
+  PenTool,
+  Printer,
+  Search,
+  Send,
+  Target,
+  X,
+  Zap,
 } from "lucide-react";
+import { useMemo, useState } from "react";
 import {
   initialStudentLogs,
   type StudentInterventionRecord,
@@ -32,19 +32,29 @@ import {
 
 interface NexedStudentLogModalProps {
   studentName: string | null;
+  studentId?: string | null;
+  classroomId?: string | null;
+  lecturerName?: string | null;
+  realStudentDetail?: StudentLogDetail | null;
   isOpen: boolean;
   onClose: () => void;
   onStatusChange?: (
     studentName: string,
     newStatus: "Belum Ditangani" | "Dalam Penanganan" | "Selesai Ditinjau",
   ) => void;
+  onInterventionSent?: () => void;
 }
 
 export default function NexedStudentLogModal({
   studentName,
+  studentId,
+  classroomId,
+  lecturerName,
+  realStudentDetail,
   isOpen,
   onClose,
   onStatusChange,
+  onInterventionSent,
 }: NexedStudentLogModalProps) {
   const [activeTab, setActiveTab] = useState<"logs" | "diagnosis" | "intervention">("logs");
   const [categoryFilter, setCategoryFilter] = useState<string>("Semua");
@@ -62,8 +72,20 @@ export default function NexedStudentLogModal({
   const [interventionMessage, setInterventionMessage] = useState<string>("");
   const [toastNotification, setToastNotification] = useState<string | null>(null);
 
-  // Retrieve current student profile
+  // Retrieve current student profile (prefer real DB detail when provided)
   const studentData: StudentLogDetail | undefined = useMemo(() => {
+    if (realStudentDetail) {
+      const currentInterventions =
+        interventionsMap[realStudentDetail.name] || realStudentDetail.interventions;
+      const currentStatus =
+        statusMap[realStudentDetail.name] || realStudentDetail.interventionStatus;
+      return {
+        ...realStudentDetail,
+        interventionStatus: currentStatus,
+        interventions: currentInterventions,
+      };
+    }
+
     if (!studentName) return undefined;
     const baseData = initialStudentLogs[studentName];
     if (!baseData) {
@@ -114,7 +136,7 @@ export default function NexedStudentLogModal({
       interventionStatus: currentStatus,
       interventions: currentInterventions,
     };
-  }, [studentName, statusMap, interventionsMap]);
+  }, [studentName, realStudentDetail, statusMap, interventionsMap]);
 
   if (!isOpen || !studentData) return null;
 
@@ -129,16 +151,23 @@ export default function NexedStudentLogModal({
     setTimeout(() => setToastNotification(null), 3000);
   };
 
-  const handleSendIntervention = (e: React.FormEvent) => {
+  const handleSendIntervention = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!interventionMessage.trim()) return;
 
+    const msgText = interventionMessage.trim();
     const newRecord: StudentInterventionRecord = {
       id: `int-${Date.now()}`,
-      date: "19 Sep 2026 • Baru Saja",
-      lecturerName: "Dr. Ir. Hendra Wijaya, M.T.",
+      date: new Date().toLocaleString("id-ID", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      lecturerName: lecturerName || "Dosen Pengampu",
       type: interventionType,
-      message: interventionMessage.trim(),
+      message: msgText,
       status: "Terkirim",
     };
 
@@ -153,7 +182,30 @@ export default function NexedStudentLogModal({
     }
 
     setInterventionMessage("");
-    setToastNotification("Pesan intervensi berhasil dikirim ke portal mahasiswa!");
+    setToastNotification("Mengirim intervensi ke portal mahasiswa...");
+
+    try {
+      const res = await fetch("/api/interventions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          classroomId: classroomId || null,
+          studentId: studentId || studentData.name,
+          studentName: studentData.name,
+          type: interventionType,
+          message: msgText,
+          lecturerName: lecturerName || "Dosen Pengampu",
+        }),
+      });
+      if (res.ok) {
+        setToastNotification("Pesan intervensi tersimpan & terkirim ke portal mahasiswa!");
+        if (onInterventionSent) onInterventionSent();
+      } else {
+        setToastNotification("Pesan tercatat secara lokal (gagal sinkronisasi server).");
+      }
+    } catch {
+      setToastNotification("Pesan tercatat secara lokal (server offline).");
+    }
     setTimeout(() => setToastNotification(null), 3500);
   };
 
@@ -456,7 +508,7 @@ export default function NexedStudentLogModal({
                             {log.telemetry && (
                               <div className="flex items-center gap-3 mt-2 text-[11px] font-mono text-slate-500">
                                 {log.telemetry.attempts && (
-                                   <span>Percobaan: {log.telemetry.attempts}x</span>
+                                  <span>Percobaan: {log.telemetry.attempts}x</span>
                                 )}
                                 {log.telemetry.codeErrorCount && (
                                   <span className="text-rose-600 font-semibold">

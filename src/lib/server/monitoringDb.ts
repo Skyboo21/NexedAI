@@ -1,0 +1,1140 @@
+// src/lib/server/monitoringDb.ts
+
+import type {
+  StudentActivityLogItem,
+  StudentInterventionRecord,
+  StudentLogDetail,
+} from "../studentLogData";
+import { isDatabaseConfigured, prisma } from "./db";
+
+export interface ClassroomModuleItem {
+  id: string;
+  classroomId: string;
+  moduleKey: string;
+  moduleTitle: string;
+  createdAt: string;
+}
+
+export interface ClassroomSummary {
+  id: string;
+  name: string;
+  code: string;
+  description: string | null;
+  dosenId: string;
+  dosenName?: string;
+  studentCount: number;
+  moduleCount: number;
+  modules: ClassroomModuleItem[];
+  createdAt: string;
+}
+
+export interface MonitoredStudentRow {
+  id: string;
+  name: string;
+  nim: string;
+  email: string;
+  classroomId: string;
+  classroomName: string;
+  currentStageNumber: number;
+  currentStageTitle: string;
+  progressPercent: number;
+  lastQuizScore: number;
+  status: "Tuntas" | "Sedang Belajar" | "Tertinggal";
+  riskLevel: "Tinggi" | "Sedang" | "Rendah";
+  riskReason: string | null;
+  recommendedAction: string;
+  interventionStatus: "Belum Ditangani" | "Dalam Penanganan" | "Selesai Ditinjau";
+  lastActive: string;
+  lastActiveIso: string | null;
+  detail: StudentLogDetail;
+}
+
+export interface DosenMonitoringResponse {
+  classrooms: ClassroomSummary[];
+  selectedClassroomId: string | null;
+  students: MonitoredStudentRow[];
+  stats: {
+    totalStudents: number;
+    averageScore: number;
+    atRiskCount: number;
+    completionRate: number;
+  };
+  source: "database" | "fallback";
+}
+
+export interface InterventionItem {
+  id: string;
+  classroomId: string | null;
+  classroomName?: string;
+  studentId: string;
+  studentName: string;
+  dosenId: string;
+  dosenName: string;
+  moduleKey: string | null;
+  type: "Catatan Dosen" | "Penugasan Remedial" | "Jadwal Asistensi Lab";
+  message: string;
+  status: "Belum Ditangani" | "Dalam Penanganan" | "Selesai Ditinjau";
+  createdAt: string;
+}
+
+// Dynamic Prisma delegates so code compiles cleanly even before `prisma generate` is re-run
+interface DynamicDelegate {
+  findMany: (args?: unknown) => Promise<Array<Record<string, unknown>>>;
+  findUnique: (args?: unknown) => Promise<Record<string, unknown> | null>;
+  findFirst: (args?: unknown) => Promise<Record<string, unknown> | null>;
+  create: (args?: unknown) => Promise<Record<string, unknown>>;
+  update: (args?: unknown) => Promise<Record<string, unknown>>;
+  deleteMany: (args?: unknown) => Promise<Record<string, unknown>>;
+  upsert?: (args?: unknown) => Promise<Record<string, unknown>>;
+}
+
+function getDelegate(name: string): DynamicDelegate | null {
+  const client = prisma as unknown as Record<string, DynamicDelegate | undefined>;
+  const delegate = client[name];
+  return delegate && typeof delegate.findMany === "function" ? delegate : null;
+}
+
+// In-memory fallback store when DB is offline / unmigrated
+const memoryStore: {
+  classrooms: Array<{
+    id: string;
+    name: string;
+    code: string;
+    description: string | null;
+    dosenId: string;
+    dosenName: string;
+    createdAt: string;
+  }>;
+  enrollments: Array<{
+    id: string;
+    classroomId: string;
+    studentId: string;
+    studentName: string;
+    studentEmail: string;
+    nim: string;
+    joinedAt: string;
+  }>;
+  modules: Array<ClassroomModuleItem>;
+  interventions: Array<InterventionItem>;
+} = {
+  classrooms: [],
+  enrollments: [],
+  modules: [],
+  interventions: [],
+};
+
+function generateClassCode(name: string): string {
+  const prefix = name
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .toUpperCase()
+    .slice(0, 4)
+    .padEnd(2, "X");
+  const suffix = Math.random().toString(36).substring(2, 6).toUpperCase();
+  return `${prefix}-${suffix}`;
+}
+
+function formatRelativeTime(dateInput: Date | string | null | undefined): string {
+  if (!dateInput) return "Belum ada aktivitas";
+  const date = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
+  if (Number.isNaN(date.getTime())) return "Belum ada aktivitas";
+
+  const diffMs = Date.now() - date.getTime();
+  const diffMin = Math.floor(diffMs / 60000);
+  if (diffMin < 1) return "Baru saja";
+  if (diffMin < 60) return `${diffMin} menit lalu`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `${diffHours} jam lalu`;
+  const diffDays = Math.floor(diffHours / 24);
+  return `${diffDays} hari lalu`;
+}
+
+export async function createClassroom(input: {
+  dosenId: string;
+  dosenName: string;
+  name: string;
+  description?: string;
+}): Promise<ClassroomSummary> {
+  const code = generateClassCode(input.name);
+  const classroomDelegate = getDelegate("classroom");
+
+  if (isDatabaseConfigured() && classroomDelegate) {
+    try {
+      const created = await classroomDelegate.create({
+        data: {
+          name: input.name.trim(),
+          code,
+          description: input.description?.trim() || null,
+          dosenId: input.dosenId,
+        },
+      });
+      return {
+        id: String(created.id),
+        name: String(created.name),
+        code: String(created.code),
+        description: created.description ? String(created.description) : null,
+        dosenId: String(created.dosenId),
+        dosenName: input.dosenName,
+        studentCount: 0,
+        moduleCount: 0,
+        modules: [],
+        createdAt: new Date(String(created.createdAt || Date.now())).toISOString(),
+      };
+    } catch {
+      // Fallback to memory store if migration hasn't been pushed yet
+    }
+  }
+
+  const fallback: ClassroomSummary = {
+    id: `cls-${Date.now()}`,
+    name: input.name.trim(),
+    code,
+    description: input.description?.trim() || null,
+    dosenId: input.dosenId,
+    dosenName: input.dosenName,
+    studentCount: 0,
+    moduleCount: 0,
+    modules: [],
+    createdAt: new Date().toISOString(),
+  };
+  memoryStore.classrooms.unshift({
+    id: fallback.id,
+    name: fallback.name,
+    code: fallback.code,
+    description: fallback.description,
+    dosenId: fallback.dosenId,
+    dosenName: input.dosenName,
+    createdAt: fallback.createdAt,
+  });
+  return fallback;
+}
+
+export async function listDosenClassrooms(dosenId: string): Promise<ClassroomSummary[]> {
+  const classroomDelegate = getDelegate("classroom");
+
+  if (isDatabaseConfigured() && classroomDelegate) {
+    try {
+      const rows = await classroomDelegate.findMany({
+        where: { dosenId },
+        include: {
+          enrollments: { select: { id: true } },
+          modules: { orderBy: { createdAt: "desc" } },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+
+      return rows.map((row) => {
+        const enrollments = Array.isArray(row.enrollments) ? row.enrollments : [];
+        const modulesRaw = Array.isArray(row.modules)
+          ? (row.modules as Array<Record<string, unknown>>)
+          : [];
+        return {
+          id: String(row.id),
+          name: String(row.name),
+          code: String(row.code),
+          description: row.description ? String(row.description) : null,
+          dosenId: String(row.dosenId),
+          studentCount: enrollments.length,
+          moduleCount: modulesRaw.length,
+          modules: modulesRaw.map((m) => ({
+            id: String(m.id),
+            classroomId: String(m.classroomId),
+            moduleKey: String(m.moduleKey),
+            moduleTitle: String(m.moduleTitle),
+            createdAt: new Date(String(m.createdAt || Date.now())).toISOString(),
+          })),
+          createdAt: new Date(String(row.createdAt || Date.now())).toISOString(),
+        };
+      });
+    } catch {
+      // Fallback below
+    }
+  }
+
+  return memoryStore.classrooms
+    .filter((c) => c.dosenId === dosenId)
+    .map((c) => {
+      const mods = memoryStore.modules.filter((m) => m.classroomId === c.id);
+      const enrolls = memoryStore.enrollments.filter((e) => e.classroomId === c.id);
+      return {
+        id: c.id,
+        name: c.name,
+        code: c.code,
+        description: c.description,
+        dosenId: c.dosenId,
+        dosenName: c.dosenName,
+        studentCount: enrolls.length,
+        moduleCount: mods.length,
+        modules: mods,
+        createdAt: c.createdAt,
+      };
+    });
+}
+
+export async function addModuleToClassroom(input: {
+  classroomId: string;
+  dosenId: string;
+  moduleKey: string;
+  moduleTitle: string;
+}): Promise<ClassroomModuleItem> {
+  const classroomDelegate = getDelegate("classroom");
+  const moduleDelegate = getDelegate("classroomModule");
+
+  if (isDatabaseConfigured() && classroomDelegate && moduleDelegate) {
+    try {
+      const cls = await classroomDelegate.findUnique({ where: { id: input.classroomId } });
+      if (!cls || String(cls.dosenId) !== input.dosenId) {
+        throw new Error("Kelas tidak ditemukan atau bukan milik Anda.");
+      }
+
+      const existing = await moduleDelegate.findFirst({
+        where: { classroomId: input.classroomId, moduleKey: input.moduleKey },
+      });
+
+      if (existing) {
+        return {
+          id: String(existing.id),
+          classroomId: String(existing.classroomId),
+          moduleKey: String(existing.moduleKey),
+          moduleTitle: String(existing.moduleTitle),
+          createdAt: new Date(String(existing.createdAt || Date.now())).toISOString(),
+        };
+      }
+
+      const created = await moduleDelegate.create({
+        data: {
+          classroomId: input.classroomId,
+          moduleKey: input.moduleKey.trim(),
+          moduleTitle: input.moduleTitle.trim(),
+        },
+      });
+      return {
+        id: String(created.id),
+        classroomId: String(created.classroomId),
+        moduleKey: String(created.moduleKey),
+        moduleTitle: String(created.moduleTitle),
+        createdAt: new Date(String(created.createdAt || Date.now())).toISOString(),
+      };
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("bukan milik Anda")) {
+        throw err;
+      }
+      // Fallback to memory store
+    }
+  }
+
+  const item: ClassroomModuleItem = {
+    id: `cmod-${Date.now()}`,
+    classroomId: input.classroomId,
+    moduleKey: input.moduleKey.trim(),
+    moduleTitle: input.moduleTitle.trim(),
+    createdAt: new Date().toISOString(),
+  };
+  const exists = memoryStore.modules.find(
+    (m) => m.classroomId === item.classroomId && m.moduleKey === item.moduleKey,
+  );
+  if (!exists) {
+    memoryStore.modules.unshift(item);
+  }
+  return exists || item;
+}
+
+export async function removeModuleFromClassroom(input: {
+  classroomId: string;
+  dosenId: string;
+  moduleKey: string;
+}): Promise<void> {
+  const classroomDelegate = getDelegate("classroom");
+  const moduleDelegate = getDelegate("classroomModule");
+
+  if (isDatabaseConfigured() && classroomDelegate && moduleDelegate) {
+    try {
+      const cls = await classroomDelegate.findUnique({ where: { id: input.classroomId } });
+      if (!cls || String(cls.dosenId) !== input.dosenId) {
+        throw new Error("Kelas tidak ditemukan atau bukan milik Anda.");
+      }
+      await moduleDelegate.deleteMany({
+        where: { classroomId: input.classroomId, moduleKey: input.moduleKey },
+      });
+      return;
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("bukan milik Anda")) {
+        throw err;
+      }
+    }
+  }
+
+  const idx = memoryStore.modules.findIndex(
+    (m) => m.classroomId === input.classroomId && m.moduleKey === input.moduleKey,
+  );
+  if (idx >= 0) memoryStore.modules.splice(idx, 1);
+}
+
+export async function joinClassroomByCode(input: {
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  nim?: string;
+  code: string;
+}): Promise<{ classroom: ClassroomSummary; alreadyJoined: boolean }> {
+  const normalizedCode = input.code.trim().toUpperCase();
+  const classroomDelegate = getDelegate("classroom");
+  const enrollmentDelegate = getDelegate("classroomEnrollment");
+
+  if (isDatabaseConfigured() && classroomDelegate && enrollmentDelegate) {
+    try {
+      const cls = await classroomDelegate.findUnique({
+        where: { code: normalizedCode },
+        include: {
+          dosen: { select: { name: true } },
+          modules: { orderBy: { createdAt: "desc" } },
+          enrollments: { select: { id: true } },
+        },
+      });
+      if (!cls) {
+        throw new Error("Kode kelas tidak ditemukan. Periksa kembali kode dari dosen Anda.");
+      }
+
+      const existing = await enrollmentDelegate.findFirst({
+        where: { classroomId: String(cls.id), studentId: input.studentId },
+      });
+
+      if (!existing) {
+        await enrollmentDelegate.create({
+          data: { classroomId: String(cls.id), studentId: input.studentId },
+        });
+      }
+
+      const modulesRaw = Array.isArray(cls.modules)
+        ? (cls.modules as Array<Record<string, unknown>>)
+        : [];
+      const enrollments = Array.isArray(cls.enrollments) ? cls.enrollments : [];
+      const dosenObj = cls.dosen as Record<string, unknown> | undefined;
+
+      return {
+        alreadyJoined: Boolean(existing),
+        classroom: {
+          id: String(cls.id),
+          name: String(cls.name),
+          code: String(cls.code),
+          description: cls.description ? String(cls.description) : null,
+          dosenId: String(cls.dosenId),
+          dosenName: dosenObj?.name ? String(dosenObj.name) : "Dosen Pengampu",
+          studentCount: existing ? enrollments.length : enrollments.length + 1,
+          moduleCount: modulesRaw.length,
+          modules: modulesRaw.map((m) => ({
+            id: String(m.id),
+            classroomId: String(m.classroomId),
+            moduleKey: String(m.moduleKey),
+            moduleTitle: String(m.moduleTitle),
+            createdAt: new Date(String(m.createdAt || Date.now())).toISOString(),
+          })),
+          createdAt: new Date(String(cls.createdAt || Date.now())).toISOString(),
+        },
+      };
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("tidak ditemukan")) {
+        throw err;
+      }
+    }
+  }
+
+  const memCls = memoryStore.classrooms.find((c) => c.code === normalizedCode);
+  if (!memCls) {
+    throw new Error("Kode kelas tidak ditemukan. Periksa kembali kode dari dosen Anda.");
+  }
+
+  const existingMem = memoryStore.enrollments.find(
+    (e) => e.classroomId === memCls.id && e.studentId === input.studentId,
+  );
+  if (!existingMem) {
+    memoryStore.enrollments.push({
+      id: `enr-${Date.now()}`,
+      classroomId: memCls.id,
+      studentId: input.studentId,
+      studentName: input.studentName,
+      studentEmail: input.studentEmail,
+      nim: input.nim || "-",
+      joinedAt: new Date().toISOString(),
+    });
+  }
+  const mods = memoryStore.modules.filter((m) => m.classroomId === memCls.id);
+  const enrolls = memoryStore.enrollments.filter((e) => e.classroomId === memCls.id);
+  return {
+    alreadyJoined: Boolean(existingMem),
+    classroom: {
+      id: memCls.id,
+      name: memCls.name,
+      code: memCls.code,
+      description: memCls.description,
+      dosenId: memCls.dosenId,
+      dosenName: memCls.dosenName,
+      studentCount: enrolls.length,
+      moduleCount: mods.length,
+      modules: mods,
+      createdAt: memCls.createdAt,
+    },
+  };
+}
+
+export async function leaveClassroom(input: {
+  studentId: string;
+  classroomId: string;
+}): Promise<void> {
+  const enrollmentDelegate = getDelegate("classroomEnrollment");
+  if (isDatabaseConfigured() && enrollmentDelegate) {
+    try {
+      await enrollmentDelegate.deleteMany({
+        where: { classroomId: input.classroomId, studentId: input.studentId },
+      });
+      return;
+    } catch {
+      // fallback
+    }
+  }
+  const idx = memoryStore.enrollments.findIndex(
+    (e) => e.classroomId === input.classroomId && e.studentId === input.studentId,
+  );
+  if (idx >= 0) memoryStore.enrollments.splice(idx, 1);
+}
+
+export async function listStudentClassrooms(studentId: string): Promise<ClassroomSummary[]> {
+  const enrollmentDelegate = getDelegate("classroomEnrollment");
+
+  if (isDatabaseConfigured() && enrollmentDelegate) {
+    try {
+      const rows = await enrollmentDelegate.findMany({
+        where: { studentId },
+        include: {
+          classroom: {
+            include: {
+              dosen: { select: { name: true } },
+              modules: { orderBy: { createdAt: "desc" } },
+              enrollments: { select: { id: true } },
+            },
+          },
+        },
+        orderBy: { joinedAt: "desc" },
+      });
+
+      return rows
+        .map((row) => row.classroom as Record<string, unknown> | undefined)
+        .filter((cls): cls is Record<string, unknown> => Boolean(cls))
+        .map((cls) => {
+          const dosenObj = cls.dosen as Record<string, unknown> | undefined;
+          const modulesRaw = Array.isArray(cls.modules)
+            ? (cls.modules as Array<Record<string, unknown>>)
+            : [];
+          const enrollments = Array.isArray(cls.enrollments) ? cls.enrollments : [];
+          return {
+            id: String(cls.id),
+            name: String(cls.name),
+            code: String(cls.code),
+            description: cls.description ? String(cls.description) : null,
+            dosenId: String(cls.dosenId),
+            dosenName: dosenObj?.name ? String(dosenObj.name) : "Dosen Pengampu",
+            studentCount: enrollments.length,
+            moduleCount: modulesRaw.length,
+            modules: modulesRaw.map((m) => ({
+              id: String(m.id),
+              classroomId: String(m.classroomId),
+              moduleKey: String(m.moduleKey),
+              moduleTitle: String(m.moduleTitle),
+              createdAt: new Date(String(m.createdAt || Date.now())).toISOString(),
+            })),
+            createdAt: new Date(String(cls.createdAt || Date.now())).toISOString(),
+          };
+        });
+    } catch {
+      // fallback
+    }
+  }
+
+  return memoryStore.enrollments
+    .filter((e) => e.studentId === studentId)
+    .map((e): ClassroomSummary | null => {
+      const cls = memoryStore.classrooms.find((c) => c.id === e.classroomId);
+      if (!cls) return null;
+      const mods = memoryStore.modules.filter((m) => m.classroomId === cls.id);
+      const enrolls = memoryStore.enrollments.filter((en) => en.classroomId === cls.id);
+      return {
+        id: cls.id,
+        name: cls.name,
+        code: cls.code,
+        description: cls.description,
+        dosenId: cls.dosenId,
+        dosenName: cls.dosenName,
+        studentCount: enrolls.length,
+        moduleCount: mods.length,
+        modules: mods,
+        createdAt: cls.createdAt,
+      };
+    })
+    .filter((item): item is ClassroomSummary => Boolean(item));
+}
+
+export async function createIntervention(input: {
+  classroomId?: string | null;
+  studentId: string;
+  studentName?: string;
+  dosenId: string;
+  dosenName: string;
+  moduleKey?: string | null;
+  type: "Catatan Dosen" | "Penugasan Remedial" | "Jadwal Asistensi Lab";
+  message: string;
+}): Promise<InterventionItem> {
+  const delegate = getDelegate("studentIntervention");
+
+  if (isDatabaseConfigured() && delegate) {
+    try {
+      const created = await delegate.create({
+        data: {
+          classroomId: input.classroomId || null,
+          studentId: input.studentId,
+          dosenId: input.dosenId,
+          moduleKey: input.moduleKey || null,
+          type: input.type,
+          message: input.message.trim(),
+          status: "Belum Ditangani",
+        },
+        include: {
+          student: { select: { name: true } },
+          dosen: { select: { name: true } },
+          classroom: { select: { name: true } },
+        },
+      });
+      const sObj = created.student as Record<string, unknown> | undefined;
+      const dObj = created.dosen as Record<string, unknown> | undefined;
+      const cObj = created.classroom as Record<string, unknown> | undefined;
+      return {
+        id: String(created.id),
+        classroomId: created.classroomId ? String(created.classroomId) : null,
+        classroomName: cObj?.name ? String(cObj.name) : undefined,
+        studentId: String(created.studentId),
+        studentName: sObj?.name ? String(sObj.name) : input.studentName || "Mahasiswa",
+        dosenId: String(created.dosenId),
+        dosenName: dObj?.name ? String(dObj.name) : input.dosenName,
+        moduleKey: created.moduleKey ? String(created.moduleKey) : null,
+        type: input.type,
+        message: String(created.message),
+        status: "Belum Ditangani",
+        createdAt: new Date(String(created.createdAt || Date.now())).toISOString(),
+      };
+    } catch {
+      // fallback
+    }
+  }
+
+  const fallback: InterventionItem = {
+    id: `inv-${Date.now()}`,
+    classroomId: input.classroomId || null,
+    studentId: input.studentId,
+    studentName: input.studentName || "Mahasiswa",
+    dosenId: input.dosenId,
+    dosenName: input.dosenName,
+    moduleKey: input.moduleKey || null,
+    type: input.type,
+    message: input.message.trim(),
+    status: "Belum Ditangani",
+    createdAt: new Date().toISOString(),
+  };
+  memoryStore.interventions.unshift(fallback);
+  return fallback;
+}
+
+export async function listInterventionsForUser(input: {
+  userId: string;
+  role: string;
+  studentId?: string;
+}): Promise<InterventionItem[]> {
+  const delegate = getDelegate("studentIntervention");
+
+  if (isDatabaseConfigured() && delegate) {
+    try {
+      const whereClause =
+        input.role === "dosen" || input.role === "admin"
+          ? input.studentId
+            ? { studentId: input.studentId }
+            : { dosenId: input.userId }
+          : { studentId: input.userId };
+
+      const rows = await delegate.findMany({
+        where: whereClause,
+        include: {
+          student: { select: { name: true } },
+          dosen: { select: { name: true } },
+          classroom: { select: { name: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+      });
+
+      return rows.map((row) => {
+        const sObj = row.student as Record<string, unknown> | undefined;
+        const dObj = row.dosen as Record<string, unknown> | undefined;
+        const cObj = row.classroom as Record<string, unknown> | undefined;
+        return {
+          id: String(row.id),
+          classroomId: row.classroomId ? String(row.classroomId) : null,
+          classroomName: cObj?.name ? String(cObj.name) : undefined,
+          studentId: String(row.studentId),
+          studentName: sObj?.name ? String(sObj.name) : "Mahasiswa",
+          dosenId: String(row.dosenId),
+          dosenName: dObj?.name ? String(dObj.name) : "Dosen Pengampu",
+          moduleKey: row.moduleKey ? String(row.moduleKey) : null,
+          type: String(row.type) as InterventionItem["type"],
+          message: String(row.message),
+          status: String(row.status) as InterventionItem["status"],
+          createdAt: new Date(String(row.createdAt || Date.now())).toISOString(),
+        };
+      });
+    } catch {
+      // fallback
+    }
+  }
+
+  return memoryStore.interventions.filter((i) =>
+    input.role === "dosen" || input.role === "admin"
+      ? input.studentId
+        ? i.studentId === input.studentId
+        : i.dosenId === input.userId
+      : i.studentId === input.userId,
+  );
+}
+
+export async function updateInterventionStatus(input: {
+  id: string;
+  status: "Belum Ditangani" | "Dalam Penanganan" | "Selesai Ditinjau";
+}): Promise<boolean> {
+  const delegate = getDelegate("studentIntervention");
+  if (isDatabaseConfigured() && delegate) {
+    try {
+      await delegate.update({
+        where: { id: input.id },
+        data: { status: input.status },
+      });
+      return true;
+    } catch {
+      // fallback
+    }
+  }
+  const found = memoryStore.interventions.find((i) => i.id === input.id);
+  if (found) {
+    found.status = input.status;
+    return true;
+  }
+  return false;
+}
+
+export async function getDosenMonitoringData(input: {
+  dosenId: string;
+  classroomId?: string | null;
+}): Promise<DosenMonitoringResponse> {
+  const classrooms = await listDosenClassrooms(input.dosenId);
+  const selectedClassroom =
+    (input.classroomId ? classrooms.find((c) => c.id === input.classroomId) : classrooms[0]) ||
+    null;
+
+  if (!selectedClassroom) {
+    return {
+      classrooms,
+      selectedClassroomId: null,
+      students: [],
+      stats: { totalStudents: 0, averageScore: 0, atRiskCount: 0, completionRate: 0 },
+      source: isDatabaseConfigured() ? "database" : "fallback",
+    };
+  }
+
+  const allowedModuleKeys = new Set(selectedClassroom.modules.map((m) => m.moduleKey));
+  const enrollmentDelegate = getDelegate("classroomEnrollment");
+  const progressDelegate = getDelegate("userLearningProgress");
+  const interventionDelegate = getDelegate("studentIntervention");
+
+  const monitoredRows: MonitoredStudentRow[] = [];
+
+  if (isDatabaseConfigured() && enrollmentDelegate) {
+    try {
+      const enrollments = await enrollmentDelegate.findMany({
+        where: { classroomId: selectedClassroom.id },
+        include: {
+          student: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              nimOrNip: true,
+              prodi: true,
+              semester: true,
+            },
+          },
+        },
+        orderBy: { joinedAt: "asc" },
+      });
+
+      for (const enr of enrollments) {
+        const student = enr.student as Record<string, unknown> | undefined;
+        if (!student) continue;
+        const studentId = String(student.id);
+        const studentName = String(student.name || "Mahasiswa");
+        const studentEmail = String(student.email || "");
+        const nim = String(student.nimOrNip || "-");
+
+        // Strictly scope progress to modules belonging to this classroom
+        let progressList: Array<Record<string, unknown>> = [];
+        if (progressDelegate && allowedModuleKeys.size > 0) {
+          progressList = await progressDelegate
+            .findMany({
+              where: {
+                userId: studentId,
+                OR: [
+                  { classroomId: selectedClassroom.id },
+                  { moduleKey: { in: Array.from(allowedModuleKeys) } },
+                ],
+              },
+              orderBy: { updatedAt: "desc" },
+            })
+            .catch(() => []);
+        }
+
+        // Strictly scope activities to this classroom or its modules (never leak personal study!)
+        const rawActivities = await prisma.learningActivity
+          .findMany({
+            where: { userId: studentId },
+            orderBy: { createdAt: "desc" },
+            take: 60,
+          })
+          .catch(() => []);
+
+        const classActivities = rawActivities.filter((act) => {
+          const actClassroomId = (act as unknown as { classroomId?: string | null }).classroomId;
+          if (actClassroomId === selectedClassroom.id) return true;
+          if (act.metadata) {
+            try {
+              const meta = JSON.parse(act.metadata) as Record<string, unknown>;
+              const modKey = String(meta.moduleKey || meta.moduleId || "");
+              if (modKey && allowedModuleKeys.has(modKey)) return true;
+            } catch {
+              // ignore malformed metadata
+            }
+          }
+          return false;
+        });
+
+        const quizActivities = classActivities.filter(
+          (a) => a.type === "quiz_completed" && a.score !== null,
+        );
+        const latestQuizScore =
+          quizActivities.length > 0 ? Math.round(Number(quizActivities[0]?.score || 0)) : 0;
+        const avgQuizScore =
+          quizActivities.length > 0
+            ? Math.round(
+                quizActivities.reduce((acc, q) => acc + Number(q.score || 0), 0) /
+                  quizActivities.length,
+              )
+            : 0;
+        const failedQuizCount = quizActivities.filter((q) => Number(q.score || 0) < 70).length;
+
+        // Calculate average progress across assigned class modules
+        const totalMods = Math.max(selectedClassroom.modules.length, progressList.length, 1);
+        const sumProgress = progressList.reduce(
+          (acc, p) => acc + Number(p.progressPercent || 0),
+          0,
+        );
+        const progressPercent = Math.min(100, Math.round(sumProgress / totalMods));
+
+        const latestProgress = progressList[0];
+        const completedStages = Array.isArray(latestProgress?.completedStageIds)
+          ? latestProgress.completedStageIds
+          : [];
+        const currentStageNumber = Math.min(
+          4,
+          Math.max(1, completedStages.length + (progressPercent === 100 ? 0 : 1)),
+        );
+        const firstMod = selectedClassroom.modules[0];
+        const currentStageTitle = latestProgress?.moduleTitle
+          ? `${String(latestProgress.moduleTitle)} (Tahap ${currentStageNumber})`
+          : firstMod?.moduleTitle || "Belum Memulai Modul Kelas";
+
+        const latestActivityDate =
+          classActivities[0]?.createdAt ||
+          (latestProgress?.updatedAt ? new Date(String(latestProgress.updatedAt)) : null);
+        const daysSinceActive = latestActivityDate
+          ? Math.floor(
+              (Date.now() - new Date(latestActivityDate).getTime()) / (1000 * 60 * 60 * 24),
+            )
+          : 999;
+
+        // Objective Early Warning evaluation
+        let status: MonitoredStudentRow["status"] = "Sedang Belajar";
+        let riskLevel: MonitoredStudentRow["riskLevel"] = "Rendah";
+        let riskReason: string | null = null;
+        let recommendedAction = "Pantau progres berkala pada modul kelas.";
+
+        if (progressPercent >= 100 && (quizActivities.length === 0 || latestQuizScore >= 70)) {
+          status = "Tuntas";
+          riskLevel = "Rendah";
+          recommendedAction = "Sudah tuntas. Dapat diberikan materi pengayaan.";
+        } else if (failedQuizCount >= 2 || (quizActivities.length > 0 && latestQuizScore < 70)) {
+          status = "Tertinggal";
+          riskLevel = "Tinggi";
+          riskReason = `Skor kuis ${latestQuizScore}/100 (gagal ${failedQuizCount}x di bawah KKM 70)`;
+          recommendedAction = "Berikan penugasan remedial atau jadwal asistensi lab.";
+        } else if (
+          selectedClassroom.modules.length > 0 &&
+          daysSinceActive >= 4 &&
+          progressPercent < 100
+        ) {
+          status = "Tertinggal";
+          riskLevel = "Sedang";
+          riskReason =
+            daysSinceActive >= 900
+              ? "Belum memulai modul kelas sama sekali"
+              : `Tidak ada aktivitas modul kelas selama ${daysSinceActive} hari`;
+          recommendedAction = "Kirim pengingat atau catatan dosen di portal mahasiswa.";
+        }
+
+        // Fetch interventions for this student
+        let interventions: InterventionItem[] = [];
+        if (interventionDelegate) {
+          const invRows = await interventionDelegate
+            .findMany({
+              where: { studentId, classroomId: selectedClassroom.id },
+              include: { dosen: { select: { name: true } } },
+              orderBy: { createdAt: "desc" },
+              take: 10,
+            })
+            .catch(() => []);
+          interventions = invRows.map((r) => {
+            const dObj = r.dosen as Record<string, unknown> | undefined;
+            return {
+              id: String(r.id),
+              classroomId: r.classroomId ? String(r.classroomId) : null,
+              studentId: String(r.studentId),
+              studentName,
+              dosenId: String(r.dosenId),
+              dosenName: dObj?.name ? String(dObj.name) : "Dosen Pengampu",
+              moduleKey: r.moduleKey ? String(r.moduleKey) : null,
+              type: String(r.type) as InterventionItem["type"],
+              message: String(r.message),
+              status: String(r.status) as InterventionItem["status"],
+              createdAt: new Date(String(r.createdAt || Date.now())).toISOString(),
+            };
+          });
+        }
+
+        const latestInterventionStatus: MonitoredStudentRow["interventionStatus"] =
+          interventions[0]?.status || "Belum Ditangani";
+
+        const mappedLogs: StudentActivityLogItem[] = classActivities.slice(0, 15).map((act) => ({
+          id: act.id,
+          timestamp: new Date(act.createdAt).toLocaleString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+          category:
+            act.type === "quiz_completed"
+              ? "Kuis"
+              : act.type === "ai_tutor_chat"
+                ? "AI Chat"
+                : "Modul",
+          title: act.title,
+          score: act.score !== null ? `${Math.round(act.score)} / 100` : "-",
+          duration: "-",
+          status:
+            act.score !== null && act.score < 70
+              ? "Gagal"
+              : act.type === "ai_tutor_chat"
+                ? "Info"
+                : "Berhasil",
+          logDetail: act.description,
+        }));
+
+        const mappedInterventions: StudentInterventionRecord[] = interventions.map((inv) => ({
+          id: inv.id,
+          date: new Date(inv.createdAt).toLocaleString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+          lecturerName: inv.dosenName,
+          type: inv.type,
+          message: inv.message,
+          status: inv.status === "Selesai Ditinjau" ? "Selesai" : "Terkirim",
+        }));
+
+        const detail: StudentLogDetail = {
+          id: Number.parseInt(studentId.replace(/\D/g, "").slice(0, 6) || "1", 10),
+          name: studentName,
+          nim,
+          email: studentEmail,
+          classGroup: selectedClassroom.name,
+          topic: currentStageTitle,
+          mastery: progressPercent,
+          status:
+            status === "Tertinggal"
+              ? "Berisiko"
+              : status === "Sedang Belajar"
+                ? "Perlu Perhatian"
+                : "Aman",
+          riskLevel,
+          interventionStatus: latestInterventionStatus,
+          riskSummary: riskReason || "Progres belajar pada modul kelas berjalan normal.",
+          averageQuizScore: avgQuizScore,
+          totalStudyHours: Number((classActivities.length * 0.35).toFixed(1)),
+          aiHelpFrequency: classActivities.filter((a) => a.type === "ai_tutor_chat").length,
+          aiDiagnosis: {
+            rootCause:
+              riskReason ||
+              "Mahasiswa mengikuti alur modul kelas dengan stabil tanpa hambatan signifikan.",
+            cognitiveProfile:
+              classActivities.filter((a) => a.type === "ai_tutor_chat").length > 3
+                ? "Aktif berdiskusi dan bertanya kepada AI Tutor saat memahami materi."
+                : "Pembelajar mandiri melalui materi dan kuis modul.",
+            strugglingConcepts:
+              failedQuizCount > 0
+                ? [currentStageTitle, "Evaluasi Kuis Active Recall"]
+                : ["Tidak ada hambatan kritis terdeteksi"],
+            recommendedPedagogy: recommendedAction,
+            suggestedRemedial:
+              status === "Tertinggal"
+                ? `Review ulang ${currentStageTitle} & kerjakan kuis evaluasi.`
+                : "Lanjutkan ke tahap berikutnya.",
+          },
+          activityLogs: mappedLogs,
+          interventions: mappedInterventions,
+        };
+
+        monitoredRows.push({
+          id: studentId,
+          name: studentName,
+          nim,
+          email: studentEmail,
+          classroomId: selectedClassroom.id,
+          classroomName: selectedClassroom.name,
+          currentStageNumber,
+          currentStageTitle,
+          progressPercent,
+          lastQuizScore: latestQuizScore,
+          status,
+          riskLevel,
+          riskReason,
+          recommendedAction,
+          interventionStatus: latestInterventionStatus,
+          lastActive: formatRelativeTime(latestActivityDate),
+          lastActiveIso: latestActivityDate ? new Date(latestActivityDate).toISOString() : null,
+          detail,
+        });
+      }
+
+      const totalStudents = monitoredRows.length;
+      const averageScore =
+        totalStudents > 0
+          ? Number(
+              (
+                monitoredRows.reduce(
+                  (acc, s) => acc + (s.lastQuizScore > 0 ? s.lastQuizScore : s.progressPercent),
+                  0,
+                ) / totalStudents
+              ).toFixed(1),
+            )
+          : 0;
+      const atRiskCount = monitoredRows.filter((s) => s.status === "Tertinggal").length;
+      const completionRate =
+        totalStudents > 0
+          ? Number(
+              (
+                (monitoredRows.filter((s) => s.status === "Tuntas").length / totalStudents) *
+                100
+              ).toFixed(1),
+            )
+          : 0;
+
+      return {
+        classrooms,
+        selectedClassroomId: selectedClassroom.id,
+        students: monitoredRows,
+        stats: { totalStudents, averageScore, atRiskCount, completionRate },
+        source: "database",
+      };
+    } catch {
+      // Fallback to memory store if DB tables aren't pushed yet
+    }
+  }
+
+  const memEnrollments = memoryStore.enrollments.filter(
+    (e) => e.classroomId === selectedClassroom.id,
+  );
+  const memStudents: MonitoredStudentRow[] = memEnrollments.map((enr) => {
+    const invs = memoryStore.interventions.filter(
+      (i) => i.studentId === enr.studentId && i.classroomId === selectedClassroom.id,
+    );
+    return {
+      id: enr.studentId,
+      name: enr.studentName,
+      nim: enr.nim,
+      email: enr.studentEmail,
+      classroomId: selectedClassroom.id,
+      classroomName: selectedClassroom.name,
+      currentStageNumber: 1,
+      currentStageTitle: selectedClassroom.modules[0]?.moduleTitle || "Belum Memulai Modul Kelas",
+      progressPercent: 0,
+      lastQuizScore: 0,
+      status: "Sedang Belajar",
+      riskLevel: "Rendah",
+      riskReason: null,
+      recommendedAction: "Pantau aktivitas awal mahasiswa di modul kelas.",
+      interventionStatus: invs[0]?.status || "Belum Ditangani",
+      lastActive: formatRelativeTime(enr.joinedAt),
+      lastActiveIso: enr.joinedAt,
+      detail: {
+        id: 1,
+        name: enr.studentName,
+        nim: enr.nim,
+        email: enr.studentEmail,
+        classGroup: selectedClassroom.name,
+        topic: selectedClassroom.modules[0]?.moduleTitle || "Modul Kelas",
+        mastery: 0,
+        status: "Perlu Perhatian",
+        riskLevel: "Rendah",
+        interventionStatus: invs[0]?.status || "Belum Ditangani",
+        riskSummary: "Mahasiswa baru bergabung ke kelas.",
+        averageQuizScore: 0,
+        totalStudyHours: 0,
+        aiHelpFrequency: 0,
+        aiDiagnosis: {
+          rootCause: "Belum ada aktivitas kuis pada modul kelas.",
+          cognitiveProfile: "Baru bergabung.",
+          strugglingConcepts: [],
+          recommendedPedagogy: "Arahkan mahasiswa membuka modul pertama kelas.",
+          suggestedRemedial: "-",
+        },
+        activityLogs: [],
+        interventions: invs.map((inv) => ({
+          id: inv.id,
+          date: formatRelativeTime(inv.createdAt),
+          lecturerName: inv.dosenName,
+          type: inv.type,
+          message: inv.message,
+          status: inv.status === "Selesai Ditinjau" ? "Selesai" : "Terkirim",
+        })),
+      },
+    };
+  });
+
+  return {
+    classrooms,
+    selectedClassroomId: selectedClassroom.id,
+    students: memStudents,
+    stats: {
+      totalStudents: memStudents.length,
+      averageScore: 0,
+      atRiskCount: 0,
+      completionRate: 0,
+    },
+    source: "fallback",
+  };
+}

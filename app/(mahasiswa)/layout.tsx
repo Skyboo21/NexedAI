@@ -9,7 +9,7 @@ export const metadata = {
 
 export default function MahasiswaLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-black flex flex-col md:flex-row font-['Inter',sans-serif] antialiased">
+    <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#09090B] text-black dark:text-white flex flex-col md:flex-row font-['Inter',sans-serif] antialiased transition-colors duration-200">
       <AppSidebar
         userRole="mahasiswa"
         portalTitle="Portal Mahasiswa"

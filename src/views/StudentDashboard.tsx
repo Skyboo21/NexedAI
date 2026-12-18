@@ -1,29 +1,18 @@
 // src/views/StudentDashboard.tsx
 "use client";
 
+import { motion } from "framer-motion";
+import { ArrowRight, Award, Flame, History, Target } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
-import {
-  Target,
-  Flame,
-  Award,
-  ArrowRight,
-  BookOpen,
-  History,
-  Zap,
-} from "lucide-react";
 import NexedDashboardModule from "../components/NexedDashboardModule";
 import NexedFormEntryModule from "../components/NexedFormEntryModule";
 import NexedLeaderboard from "../components/NexedLeaderboard";
+import StudentClassroomPanel from "../components/StudentClassroomPanel";
 import TaskTodoList from "../components/TaskTodoList";
+import { getCompletedModulesCount, getTotalUserXp, onProgressUpdate } from "../lib/progressStorage";
 import { useAuthStore } from "../store/authStore";
-import {
-  getTotalUserXp,
-  getCompletedModulesCount,
-  onProgressUpdate,
-} from "../lib/progressStorage";
 
 interface TopBadge {
   title: string;
@@ -175,8 +164,9 @@ export default function StudentDashboard() {
                 Studio Praktikum Algoritma & Pemrograman
               </h2>
               <p className="text-neutral-600 text-xs sm:text-sm leading-relaxed">
-                Pantau capaian praktikum mingguan, eksplorasi modul terstruktur, dan jalankan simulasi
-                penguatan logika komputasi untuk menguasai standar kompetensi kurikulum D3 Teknik Informatika.
+                Pantau capaian praktikum mingguan, eksplorasi modul terstruktur, dan jalankan
+                simulasi penguatan logika komputasi untuk menguasai standar kompetensi kurikulum D3
+                Teknik Informatika.
               </p>
             </div>
 
@@ -184,7 +174,9 @@ export default function StudentDashboard() {
               <div className="text-xs text-neutral-500 font-normal flex items-center gap-1.5">
                 <Target className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                 <span>Target Berjalan:</span>
-                <span className="text-black font-semibold">{completedCount} dari 5 Modul Tuntas</span>
+                <span className="text-black font-semibold">
+                  {completedCount} dari 5 Modul Tuntas
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <Link
@@ -264,7 +256,8 @@ export default function StudentDashboard() {
                 Pengulangan & Iterasi
               </div>
               <p className="text-xs text-neutral-500 mt-1.5 leading-relaxed">
-                Akurasi logika nested loop berada di 64%. Coba latihan pengulangan terpandu sebelum responsi praktikum.
+                Akurasi logika nested loop berada di 64%. Coba latihan pengulangan terpandu sebelum
+                responsi praktikum.
               </p>
             </div>
 
@@ -290,7 +283,12 @@ export default function StudentDashboard() {
             <TaskTodoList />
           </div>
 
-          {/* CARD 6 (Span 4 - Leaderboard Widget) */}
+          {/* CARD 6 (Span 4 - Ruang Kelas Saya vs Belajar Mandiri & Intervensi Dosen) */}
+          <div className="col-span-1 md:col-span-2 lg:col-span-4">
+            <StudentClassroomPanel />
+          </div>
+
+          {/* CARD 7 (Span 4 - Leaderboard Widget) */}
           <div className="col-span-1 md:col-span-2 lg:col-span-4">
             <NexedLeaderboard />
           </div>
