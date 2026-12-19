@@ -63,7 +63,7 @@ export async function POST(request: NextRequest | Request) {
   }
 }
 
-export async function GET(request?: NextRequest | Request) {
+export async function GET(request: NextRequest | Request) {
   try {
     const user =
       request && "cookies" in request ? await getSessionUser(request as NextRequest) : null;

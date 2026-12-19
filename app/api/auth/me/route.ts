@@ -7,6 +7,12 @@ export async function GET(request: NextRequest) {
   try {
     let token = request.cookies?.get?.("nexed_session_token")?.value;
     if (!token) {
+      const authHeader = request.headers.get("authorization") || "";
+      if (authHeader.toLowerCase().startsWith("bearer ")) {
+        token = authHeader.slice(7).trim();
+      }
+    }
+    if (!token) {
       const cookieHeader = request.headers.get("cookie") || "";
       const match = cookieHeader.match(/nexed_session_token=([^;]+)/);
       if (match) {

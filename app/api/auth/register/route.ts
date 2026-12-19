@@ -47,6 +47,7 @@ export async function POST(request: Request) {
     const response = NextResponse.json({
       success: true,
       message: "Pendaftaran akun berhasil!",
+      token: sessionToken,
       user: {
         id: newUser.id,
         email: newUser.email,

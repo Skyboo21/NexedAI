@@ -1,9 +1,9 @@
 // src/components/NexedFormEntryModule.tsx
 "use client";
 
+import { AlertTriangle, Check, Plus } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
-import { AlertTriangle, Plus, Check } from "lucide-react";
 import { z } from "zod";
 
 const FormTaskSchema = z.object({
@@ -76,15 +76,15 @@ export default function NexedFormEntryModule({ onTaskCreated }: NexedFormEntryPr
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-black/8 p-6 shadow-xs hover:border-black/20 transition-all duration-300 flex flex-col h-full">
+    <div className="bg-white dark:bg-[#111113] rounded-3xl border border-black/8 dark:border-white/10 p-6 shadow-xs hover:border-black/20 dark:hover:border-white/20 transition-all duration-300 flex flex-col h-full">
       <div className="mb-5">
-        <span className="bg-[#F4F4F6] text-black border border-black/10 font-mono text-xs px-3 py-0.5 rounded-full inline-block mb-1.5">
+        <span className="bg-[#F4F4F6] dark:bg-neutral-900 text-black dark:text-white border border-black/10 dark:border-white/10 font-mono text-xs px-3 py-0.5 rounded-full inline-block mb-1.5">
           Rencana Mandiri
         </span>
-        <h3 className="text-base font-light text-black tracking-tight">
+        <h3 className="text-base font-light text-black dark:text-white tracking-tight">
           Target Belajar & Praktikum Tambahan
         </h3>
-        <p className="text-xs text-neutral-500 mt-1">
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
           Rencanakan target studi mandiri untuk pendalaman modul dan persiapan responsi praktikum.
         </p>
       </div>
@@ -105,10 +105,10 @@ export default function NexedFormEntryModule({ onTaskCreated }: NexedFormEntryPr
               value={formData.title}
               onChange={(e) => handleInputChange("title", e.target.value)}
               placeholder="Contoh: Pemahaman Struktur Data Tree"
-              className={`w-full px-3.5 py-2.5 rounded-xl bg-white border text-black text-xs placeholder:text-neutral-400 focus:outline-none transition-colors ${
+              className={`w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-neutral-900 border text-black dark:text-white text-xs placeholder:text-neutral-400 focus:outline-none transition-colors ${
                 errors.title
                   ? "border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
-                  : "border-black/10 focus:border-black focus:ring-1 focus:ring-black"
+                  : "border-black/10 dark:border-white/10 focus:border-black dark:focus:border-white focus:ring-1 focus:ring-black dark:focus:ring-white"
               }`}
             />
             {errors.title && (
@@ -132,7 +132,7 @@ export default function NexedFormEntryModule({ onTaskCreated }: NexedFormEntryPr
                 id="task-category-select"
                 value={formData.category}
                 onChange={(e) => handleInputChange("category", e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-white border border-black/10 text-neutral-800 text-xs focus:outline-none focus:border-black focus:ring-1 focus:ring-black"
+                className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-black/10 dark:border-white/10 text-neutral-800 dark:text-neutral-200 text-xs focus:outline-none focus:border-black dark:focus:border-white focus:ring-1 focus:ring-black dark:focus:ring-white"
               >
                 <option value="Materi">Teori / Materi</option>
                 <option value="Praktikum">Praktikum Lab</option>
@@ -153,7 +153,7 @@ export default function NexedFormEntryModule({ onTaskCreated }: NexedFormEntryPr
                 id="task-complexity-select"
                 value={formData.complexity}
                 onChange={(e) => handleInputChange("complexity", e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-white border border-black/10 text-neutral-800 text-xs focus:outline-none focus:border-black focus:ring-1 focus:ring-black"
+                className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-black/10 dark:border-white/10 text-neutral-800 dark:text-neutral-200 text-xs focus:outline-none focus:border-black dark:focus:border-white focus:ring-1 focus:ring-black dark:focus:ring-white"
               >
                 <option value="Beginner">Tingkat Dasar</option>
                 <option value="Intermediate">Tingkat Menengah</option>
@@ -163,10 +163,10 @@ export default function NexedFormEntryModule({ onTaskCreated }: NexedFormEntryPr
           </div>
         </div>
 
-        <div className="pt-4 border-t border-black/5">
+        <div className="pt-4 border-t border-black/5 dark:border-white/10">
           <button
             type="submit"
-            className="w-full py-2.5 px-4 bg-black hover:bg-neutral-800 text-white font-medium text-xs rounded-full shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full py-2.5 px-4 bg-black dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 text-white dark:text-black font-medium text-xs rounded-full shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Tambah Target Belajar</span>

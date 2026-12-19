@@ -80,6 +80,7 @@ export async function POST(request: Request) {
       : NextResponse.json({
           success: true,
           message: "Otentikasi berhasil. Selamat datang kembali!",
+          token: sessionToken,
           user: {
             id: verifiedUser.id,
             email: verifiedUser.email,

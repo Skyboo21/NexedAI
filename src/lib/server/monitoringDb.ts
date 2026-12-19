@@ -1,11 +1,12 @@
 // src/lib/server/monitoringDb.ts
-
+import fs from "node:fs";
+import path from "node:path";
 import type {
   StudentActivityLogItem,
   StudentInterventionRecord,
   StudentLogDetail,
 } from "../studentLogData";
-import { isDatabaseConfigured, prisma } from "./db";
+import { isDatabaseConfigured, isDatabaseReachable, markDatabaseUnreachable, prisma } from "./db";
 
 export interface ClassroomModuleItem {
   id: string;
@@ -94,8 +95,8 @@ function getDelegate(name: string): DynamicDelegate | null {
   return delegate && typeof delegate.findMany === "function" ? delegate : null;
 }
 
-// In-memory fallback store when DB is offline / unmigrated
-const memoryStore: {
+// Persistent fallback store (globalThis + local JSON file in .next/) when DB is offline / unmigrated
+interface MonitoringFallbackStore {
   classrooms: Array<{
     id: string;
     name: string;
@@ -116,12 +117,59 @@ const memoryStore: {
   }>;
   modules: Array<ClassroomModuleItem>;
   interventions: Array<InterventionItem>;
-} = {
-  classrooms: [],
-  enrollments: [],
-  modules: [],
-  interventions: [],
+}
+
+const FALLBACK_STORE_PATH = path.join(process.cwd(), ".next", "nexed-monitoring-store.json");
+
+const globalForMonitoring = globalThis as unknown as {
+  __nexedMonitoringStore?: MonitoringFallbackStore;
 };
+
+function readFallbackStore(): MonitoringFallbackStore {
+  if (globalForMonitoring.__nexedMonitoringStore) {
+    return globalForMonitoring.__nexedMonitoringStore;
+  }
+  const empty: MonitoringFallbackStore = {
+    classrooms: [],
+    enrollments: [],
+    modules: [],
+    interventions: [],
+  };
+  try {
+    if (fs.existsSync(FALLBACK_STORE_PATH)) {
+      const raw = fs.readFileSync(FALLBACK_STORE_PATH, "utf-8");
+      const parsed = JSON.parse(raw) as Partial<MonitoringFallbackStore>;
+      const hydrated: MonitoringFallbackStore = {
+        classrooms: Array.isArray(parsed.classrooms) ? parsed.classrooms : [],
+        enrollments: Array.isArray(parsed.enrollments) ? parsed.enrollments : [],
+        modules: Array.isArray(parsed.modules) ? parsed.modules : [],
+        interventions: Array.isArray(parsed.interventions) ? parsed.interventions : [],
+      };
+      globalForMonitoring.__nexedMonitoringStore = hydrated;
+      return hydrated;
+    }
+  } catch {
+    // ignore file read errors
+  }
+  globalForMonitoring.__nexedMonitoringStore = empty;
+  return empty;
+}
+
+function saveFallbackStore(): void {
+  const store = readFallbackStore();
+  try {
+    fs.mkdirSync(path.dirname(FALLBACK_STORE_PATH), { recursive: true });
+    fs.writeFileSync(FALLBACK_STORE_PATH, JSON.stringify(store, null, 2), "utf-8");
+  } catch {
+    // ignore file write errors in read-only environments
+  }
+}
+
+const memoryStore = new Proxy({} as MonitoringFallbackStore, {
+  get(_target, prop: keyof MonitoringFallbackStore) {
+    return readFallbackStore()[prop];
+  },
+});
 
 function generateClassCode(name: string): string {
   const prefix = name
@@ -157,7 +205,7 @@ export async function createClassroom(input: {
   const code = generateClassCode(input.name);
   const classroomDelegate = getDelegate("classroom");
 
-  if (isDatabaseConfigured() && classroomDelegate) {
+  if (isDatabaseReachable() && classroomDelegate) {
     try {
       const created = await classroomDelegate.create({
         data: {
@@ -179,7 +227,8 @@ export async function createClassroom(input: {
         modules: [],
         createdAt: new Date(String(created.createdAt || Date.now())).toISOString(),
       };
-    } catch {
+    } catch (err) {
+      markDatabaseUnreachable(err);
       // Fallback to memory store if migration hasn't been pushed yet
     }
   }
@@ -205,13 +254,14 @@ export async function createClassroom(input: {
     dosenName: input.dosenName,
     createdAt: fallback.createdAt,
   });
+  saveFallbackStore();
   return fallback;
 }
 
 export async function listDosenClassrooms(dosenId: string): Promise<ClassroomSummary[]> {
   const classroomDelegate = getDelegate("classroom");
 
-  if (isDatabaseConfigured() && classroomDelegate) {
+  if (isDatabaseReachable() && classroomDelegate) {
     try {
       const rows = await classroomDelegate.findMany({
         where: { dosenId },
@@ -279,7 +329,7 @@ export async function addModuleToClassroom(input: {
   const classroomDelegate = getDelegate("classroom");
   const moduleDelegate = getDelegate("classroomModule");
 
-  if (isDatabaseConfigured() && classroomDelegate && moduleDelegate) {
+  if (isDatabaseReachable() && classroomDelegate && moduleDelegate) {
     try {
       const cls = await classroomDelegate.findUnique({ where: { id: input.classroomId } });
       if (!cls || String(cls.dosenId) !== input.dosenId) {
@@ -334,6 +384,7 @@ export async function addModuleToClassroom(input: {
   );
   if (!exists) {
     memoryStore.modules.unshift(item);
+    saveFallbackStore();
   }
   return exists || item;
 }
@@ -346,7 +397,7 @@ export async function removeModuleFromClassroom(input: {
   const classroomDelegate = getDelegate("classroom");
   const moduleDelegate = getDelegate("classroomModule");
 
-  if (isDatabaseConfigured() && classroomDelegate && moduleDelegate) {
+  if (isDatabaseReachable() && classroomDelegate && moduleDelegate) {
     try {
       const cls = await classroomDelegate.findUnique({ where: { id: input.classroomId } });
       if (!cls || String(cls.dosenId) !== input.dosenId) {
@@ -366,7 +417,10 @@ export async function removeModuleFromClassroom(input: {
   const idx = memoryStore.modules.findIndex(
     (m) => m.classroomId === input.classroomId && m.moduleKey === input.moduleKey,
   );
-  if (idx >= 0) memoryStore.modules.splice(idx, 1);
+  if (idx >= 0) {
+    memoryStore.modules.splice(idx, 1);
+    saveFallbackStore();
+  }
 }
 
 export async function joinClassroomByCode(input: {
@@ -380,7 +434,7 @@ export async function joinClassroomByCode(input: {
   const classroomDelegate = getDelegate("classroom");
   const enrollmentDelegate = getDelegate("classroomEnrollment");
 
-  if (isDatabaseConfigured() && classroomDelegate && enrollmentDelegate) {
+  if (isDatabaseReachable() && classroomDelegate && enrollmentDelegate) {
     try {
       const cls = await classroomDelegate.findUnique({
         where: { code: normalizedCode },
@@ -456,6 +510,7 @@ export async function joinClassroomByCode(input: {
       nim: input.nim || "-",
       joinedAt: new Date().toISOString(),
     });
+    saveFallbackStore();
   }
   const mods = memoryStore.modules.filter((m) => m.classroomId === memCls.id);
   const enrolls = memoryStore.enrollments.filter((e) => e.classroomId === memCls.id);
@@ -481,7 +536,7 @@ export async function leaveClassroom(input: {
   classroomId: string;
 }): Promise<void> {
   const enrollmentDelegate = getDelegate("classroomEnrollment");
-  if (isDatabaseConfigured() && enrollmentDelegate) {
+  if (isDatabaseReachable() && enrollmentDelegate) {
     try {
       await enrollmentDelegate.deleteMany({
         where: { classroomId: input.classroomId, studentId: input.studentId },
@@ -494,13 +549,16 @@ export async function leaveClassroom(input: {
   const idx = memoryStore.enrollments.findIndex(
     (e) => e.classroomId === input.classroomId && e.studentId === input.studentId,
   );
-  if (idx >= 0) memoryStore.enrollments.splice(idx, 1);
+  if (idx >= 0) {
+    memoryStore.enrollments.splice(idx, 1);
+    saveFallbackStore();
+  }
 }
 
 export async function listStudentClassrooms(studentId: string): Promise<ClassroomSummary[]> {
   const enrollmentDelegate = getDelegate("classroomEnrollment");
 
-  if (isDatabaseConfigured() && enrollmentDelegate) {
+  if (isDatabaseReachable() && enrollmentDelegate) {
     try {
       const rows = await enrollmentDelegate.findMany({
         where: { studentId },
@@ -584,7 +642,7 @@ export async function createIntervention(input: {
 }): Promise<InterventionItem> {
   const delegate = getDelegate("studentIntervention");
 
-  if (isDatabaseConfigured() && delegate) {
+  if (isDatabaseReachable() && delegate) {
     try {
       const created = await delegate.create({
         data: {
@@ -638,6 +696,7 @@ export async function createIntervention(input: {
     createdAt: new Date().toISOString(),
   };
   memoryStore.interventions.unshift(fallback);
+  saveFallbackStore();
   return fallback;
 }
 
@@ -648,7 +707,7 @@ export async function listInterventionsForUser(input: {
 }): Promise<InterventionItem[]> {
   const delegate = getDelegate("studentIntervention");
 
-  if (isDatabaseConfigured() && delegate) {
+  if (isDatabaseReachable() && delegate) {
     try {
       const whereClause =
         input.role === "dosen" || input.role === "admin"
@@ -706,7 +765,7 @@ export async function updateInterventionStatus(input: {
   status: "Belum Ditangani" | "Dalam Penanganan" | "Selesai Ditinjau";
 }): Promise<boolean> {
   const delegate = getDelegate("studentIntervention");
-  if (isDatabaseConfigured() && delegate) {
+  if (isDatabaseReachable() && delegate) {
     try {
       await delegate.update({
         where: { id: input.id },
@@ -720,6 +779,7 @@ export async function updateInterventionStatus(input: {
   const found = memoryStore.interventions.find((i) => i.id === input.id);
   if (found) {
     found.status = input.status;
+    saveFallbackStore();
     return true;
   }
   return false;
@@ -751,7 +811,7 @@ export async function getDosenMonitoringData(input: {
 
   const monitoredRows: MonitoredStudentRow[] = [];
 
-  if (isDatabaseConfigured() && enrollmentDelegate) {
+  if (isDatabaseReachable() && enrollmentDelegate) {
     try {
       const enrollments = await enrollmentDelegate.findMany({
         where: { classroomId: selectedClassroom.id },
@@ -1137,4 +1197,68 @@ export async function getDosenMonitoringData(input: {
     },
     source: "fallback",
   };
+}
+
+export async function seedDemoClassroomData(input: {
+  dosenId: string;
+  dosenName: string;
+}): Promise<ClassroomSummary> {
+  const existing = await listDosenClassrooms(input.dosenId);
+  if (existing.length > 0 && existing[0]) {
+    return existing[0];
+  }
+
+  const created = await createClassroom({
+    dosenId: input.dosenId,
+    dosenName: input.dosenName,
+    name: "Algoritma & Pemrograman (TI-2A)",
+    description: "Kelas praktikum pemrograman terstruktur D3 Teknik Informatika SV UNS.",
+  });
+
+  await addModuleToClassroom({
+    classroomId: created.id,
+    dosenId: input.dosenId,
+    moduleKey: "pengantar-algoritma",
+    moduleTitle: "Pengantar Algoritma & Logika",
+  });
+  await addModuleToClassroom({
+    classroomId: created.id,
+    dosenId: input.dosenId,
+    moduleKey: "looping-iterasi",
+    moduleTitle: "Looping & Iterasi",
+  });
+
+  // Auto-enroll demo mahasiswa account if available
+  let demoStudentId = "usr_mhs_001";
+  let demoStudentName = "Muhammad Hariz Lazuardi";
+  let demoStudentEmail = "mahasiswa@nexed.ai";
+  let demoNim = "M3124001";
+
+  if (isDatabaseReachable()) {
+    try {
+      const dbStudent = await prisma.user.findFirst({
+        where: { role: "mahasiswa" },
+        select: { id: true, name: true, email: true, nimOrNip: true },
+      });
+      if (dbStudent) {
+        demoStudentId = dbStudent.id;
+        demoStudentName = dbStudent.name;
+        demoStudentEmail = dbStudent.email;
+        demoNim = dbStudent.nimOrNip || demoNim;
+      }
+    } catch (err) {
+      markDatabaseUnreachable(err);
+    }
+  }
+
+  await joinClassroomByCode({
+    studentId: demoStudentId,
+    studentName: demoStudentName,
+    studentEmail: demoStudentEmail,
+    nim: demoNim,
+    code: created.code,
+  });
+
+  const updated = await listDosenClassrooms(input.dosenId);
+  return updated[0] || created;
 }

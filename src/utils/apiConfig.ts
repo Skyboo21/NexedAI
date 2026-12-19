@@ -8,30 +8,37 @@
  * TANPA delay socket timeout 15-30 detik menghubung ke localhost:8000.
  */
 export function getApiBaseUrl(): string {
-  const envUrl = (
-    process.env.NEXT_PUBLIC_FASTAPI_URL ||
-    process.env.NEXT_PUBLIC_API_URL
-  )?.trim();
+  const envUrl = (process.env.NEXT_PUBLIC_FASTAPI_URL || process.env.NEXT_PUBLIC_API_URL)?.trim();
+
+  if (!envUrl) return "";
 
   if (typeof window !== "undefined") {
     const hostname = window.location.hostname;
     const isLocalhost = hostname === "localhost" || hostname === "127.0.0.1";
 
-    if (!isLocalhost) {
-      // Jika di production (Vercel) dan URL masih mengarah ke localhost/127.0.0.1:
-      if (envUrl && (envUrl.includes("localhost") || envUrl.includes("127.0.0.1"))) {
-        return "https://nexed-backend.vercel.app";
-      }
+    if (!isLocalhost && (envUrl.includes("localhost") || envUrl.includes("127.0.0.1"))) {
+      return "";
     }
   }
 
-  return (envUrl || "https://nexed-backend.vercel.app").replace(/\/+$/, "");
+  return envUrl.replace(/\/+$/, "");
 }
 
+const INTERNAL_BFF_PREFIXES = [
+  "/api/auth/",
+  "/api/dosen/",
+  "/api/mahasiswa/",
+  "/api/interventions",
+  "/api/mastery",
+  "/api/activities",
+  "/api/gamification/",
+  "/api/user/",
+  "/api/tasks",
+];
+
 /**
- * Fetcher cerdas dengan timeout pendek untuk backend eksternal,
- * langsung fallback ke internal Next.js route jika backend tidak merespons,
- * mencegah UI menunggu browser socket timeout 30 detik di Vercel.
+ * Fetcher cerdas: endpoint BFF Next.js (auth, kelas, monitoring, progress, mastery)
+ * selalu langsung ke Next.js server tanpa delay FastAPI eksternal.
  */
 export async function smartApiFetch(
   endpoint: string,
@@ -41,9 +48,8 @@ export async function smartApiFetch(
   const baseUrl = getApiBaseUrl();
   const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
 
-  // Endpoint internal BFF Next.js (/api/auth/*) selalu dipanggil langsung ke Next.js server
-  // agar cookie HttpOnly (nexed_session_token) dan database Prisma Next.js bekerja dengan benar
-  if (!baseUrl || cleanEndpoint.startsWith("/api/auth/")) {
+  const isInternalBff = INTERNAL_BFF_PREFIXES.some((prefix) => cleanEndpoint.startsWith(prefix));
+  if (!baseUrl || isInternalBff) {
     return fetch(cleanEndpoint, { ...init, credentials: "include" });
   }
 

@@ -1,7 +1,7 @@
 // src/lib/server/authHelper.ts
 import type { NextRequest } from "next/server";
+import { isDatabaseReachable, markDatabaseUnreachable, prisma } from "./db";
 import { verifySessionToken } from "./sessionToken";
-import { prisma, isDatabaseConfigured } from "./db";
 
 export interface AuthenticatedUser {
   id: string;
@@ -14,6 +14,12 @@ export interface AuthenticatedUser {
 export async function getSessionUser(request: NextRequest): Promise<AuthenticatedUser | null> {
   let token = request.cookies?.get?.("nexed_session_token")?.value;
   if (!token) {
+    const authHeader = request.headers.get("authorization") || "";
+    if (authHeader.toLowerCase().startsWith("bearer ")) {
+      token = authHeader.slice(7).trim();
+    }
+  }
+  if (!token) {
     const cookieHeader = request.headers.get("cookie") || "";
     const match = cookieHeader.match(/nexed_session_token=([^;]+)/);
     if (match) {
@@ -23,7 +29,7 @@ export async function getSessionUser(request: NextRequest): Promise<Authenticate
 
   // Support explicit x-user-email header if session cookie is not set
   const headerEmail = request.headers.get("x-user-email");
-  if (!token && headerEmail && prisma && isDatabaseConfigured()) {
+  if (!token && headerEmail && prisma && isDatabaseReachable()) {
     try {
       const dbUser = await prisma.user.findUnique({
         where: { email: headerEmail.trim().toLowerCase() },
@@ -38,14 +44,16 @@ export async function getSessionUser(request: NextRequest): Promise<Authenticate
           nimOrNip: dbUser.nimOrNip ?? undefined,
         };
       }
-    } catch {}
+    } catch (err) {
+      markDatabaseUnreachable(err);
+    }
   }
 
   if (token) {
     const session = await verifySessionToken(token);
     if (session) {
       // Find actual user ID in PostgreSQL database by email if needed
-      if (prisma && isDatabaseConfigured()) {
+      if (prisma && isDatabaseReachable()) {
         try {
           const dbUser = await prisma.user.findUnique({
             where: { email: session.email.toLowerCase() },
@@ -60,7 +68,9 @@ export async function getSessionUser(request: NextRequest): Promise<Authenticate
               nimOrNip: dbUser.nimOrNip ?? undefined,
             };
           }
-        } catch {}
+        } catch (err) {
+          markDatabaseUnreachable(err);
+        }
       }
 
       return {
@@ -74,7 +84,7 @@ export async function getSessionUser(request: NextRequest): Promise<Authenticate
   }
 
   // Fallback for development/demo: retrieve primary mahasiswa user
-  if (prisma && isDatabaseConfigured()) {
+  if (prisma && isDatabaseReachable()) {
     try {
       const defaultMhs = await prisma.user.findFirst({
         where: { role: "mahasiswa" },
@@ -89,7 +99,9 @@ export async function getSessionUser(request: NextRequest): Promise<Authenticate
           nimOrNip: defaultMhs.nimOrNip ?? undefined,
         };
       }
-    } catch {}
+    } catch (err) {
+      markDatabaseUnreachable(err);
+    }
   }
 
   return {

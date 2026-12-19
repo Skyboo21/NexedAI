@@ -72,6 +72,11 @@ export default function NexedStudentLogModal({
   const [interventionMessage, setInterventionMessage] = useState<string>("");
   const [toastNotification, setToastNotification] = useState<string | null>(null);
 
+  const [diagnosisOverride, setDiagnosisOverride] = useState<
+    Record<string, StudentLogDetail["aiDiagnosis"]>
+  >({});
+  const [isGeneratingDiagnosis, setIsGeneratingDiagnosis] = useState(false);
+
   // Retrieve current student profile (prefer real DB detail when provided)
   const studentData: StudentLogDetail | undefined = useMemo(() => {
     if (realStudentDetail) {
@@ -81,6 +86,7 @@ export default function NexedStudentLogModal({
         statusMap[realStudentDetail.name] || realStudentDetail.interventionStatus;
       return {
         ...realStudentDetail,
+        aiDiagnosis: diagnosisOverride[realStudentDetail.name] || realStudentDetail.aiDiagnosis,
         interventionStatus: currentStatus,
         interventions: currentInterventions,
       };
@@ -133,10 +139,11 @@ export default function NexedStudentLogModal({
 
     return {
       ...baseData,
+      aiDiagnosis: diagnosisOverride[baseData.name] || baseData.aiDiagnosis,
       interventionStatus: currentStatus,
       interventions: currentInterventions,
     };
-  }, [studentName, realStudentDetail, statusMap, interventionsMap]);
+  }, [studentName, realStudentDetail, statusMap, interventionsMap, diagnosisOverride]);
 
   if (!isOpen || !studentData) return null;
 
@@ -209,6 +216,44 @@ export default function NexedStudentLogModal({
     setTimeout(() => setToastNotification(null), 3500);
   };
 
+  const handleGenerateAiDiagnosis = async () => {
+    if (!studentData) return;
+    setIsGeneratingDiagnosis(true);
+    try {
+      const res = await fetch("/api/dosen/diagnosis", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentName: studentData.name,
+          topic: studentData.topic,
+          mastery: studentData.mastery,
+          averageQuizScore: studentData.averageQuizScore,
+          activityLogs: studentData.activityLogs,
+        }),
+      });
+      const json = (await res.json()) as {
+        success: boolean;
+        source?: string;
+        data?: StudentLogDetail["aiDiagnosis"];
+      };
+      if (res.ok && json.success && json.data) {
+        const aiData = json.data;
+        setDiagnosisOverride((prev) => ({
+          ...prev,
+          [studentData.name]: aiData,
+        }));
+        setToastNotification(
+          json.source === "groq"
+            ? "Diagnosis AI berhasil diperbarui menggunakan Groq LLM!"
+            : "Diagnosis diperbarui berdasarkan aturan telemetri.",
+        );
+        setTimeout(() => setToastNotification(null), 3000);
+      }
+    } finally {
+      setIsGeneratingDiagnosis(false);
+    }
+  };
+
   const applyPresetMessage = (
     msg: string,
     type: "Catatan Dosen" | "Penugasan Remedial" | "Jadwal Asistensi Lab",
@@ -224,12 +269,12 @@ export default function NexedStudentLogModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/50 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
       aria-labelledby="student-log-title"
     >
-      <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden my-auto text-slate-900 font-['Outfit']">
+      <div className="bg-white dark:bg-[#111113] border border-black/10 dark:border-white/10 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden my-auto text-slate-900 dark:text-neutral-100 font-['Inter',sans-serif]">
         {/* Toast Alert */}
         {toastNotification && (
           <div className="bg-emerald-600 text-white text-xs font-bold px-6 py-2.5 flex items-center justify-between transition-all animate-in slide-in-from-top duration-300">
@@ -548,6 +593,23 @@ export default function NexedStudentLogModal({
           {/* TAB 2: AI DIAGNOSTICS */}
           {activeTab === "diagnosis" && (
             <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-slate-500 dark:text-neutral-400">
+                  Analisis kendala belajar mahasiswa berdasarkan riwayat aktivitas &amp; skor kuis.
+                </span>
+                <button
+                  type="button"
+                  onClick={handleGenerateAiDiagnosis}
+                  disabled={isGeneratingDiagnosis}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black dark:bg-white text-white dark:text-black text-xs font-medium cursor-pointer disabled:opacity-50"
+                >
+                  <Brain className="w-3.5 h-3.5" />
+                  <span>
+                    {isGeneratingDiagnosis ? "Menganalisis..." : "Analisis Ulang dengan Groq AI"}
+                  </span>
+                </button>
+              </div>
+
               {/* Root Cause Card */}
               <div className="p-5 bg-rose-50/70 border border-rose-200 rounded-2xl">
                 <div className="flex items-center gap-2 text-rose-800 font-black text-xs uppercase tracking-wider mb-2">

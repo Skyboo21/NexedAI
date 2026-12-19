@@ -1,19 +1,9 @@
 // src/components/NexedLeaderboard.tsx
 "use client";
 
+import { AnimatePresence, motion } from "framer-motion";
+import { Award, Brain, Check, RefreshCw, Rocket, Shield, Target, Trophy, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  Trophy,
-  Zap,
-  Brain,
-  Target,
-  Shield,
-  Rocket,
-  Award,
-  Check,
-  RefreshCw,
-} from "lucide-react";
 import { onProgressUpdate } from "../lib/progressStorage";
 import { useAuthStore } from "../store/authStore";
 
@@ -198,13 +188,21 @@ export default function NexedLeaderboard() {
 
   const isRowCurrentUser = (entry: LeaderboardEntry): boolean => {
     if (activeAuthUser) {
-      if (activeAuthUser.email && entry.email && entry.email.toLowerCase() === activeAuthUser.email.toLowerCase()) {
+      if (
+        activeAuthUser.email &&
+        entry.email &&
+        entry.email.toLowerCase() === activeAuthUser.email.toLowerCase()
+      ) {
         return true;
       }
       if (activeAuthUser.nimOrNip && entry.nim && entry.nim === activeAuthUser.nimOrNip) {
         return true;
       }
-      if (activeAuthUser.name && entry.name && activeAuthUser.name.trim().toLowerCase() === entry.name.trim().toLowerCase()) {
+      if (
+        activeAuthUser.name &&
+        entry.name &&
+        activeAuthUser.name.trim().toLowerCase() === entry.name.trim().toLowerCase()
+      ) {
         return true;
       }
       return false;
@@ -258,26 +256,25 @@ export default function NexedLeaderboard() {
     <section
       id="peringkat"
       aria-label="Papan Peringkat dan Lencana Prestasi Belajar"
-      className="bg-white p-6 md:p-8 rounded-3xl border border-black/8 shadow-xs hover:border-black/20 transition-all duration-300 space-y-5"
+      className="bg-white dark:bg-[#111113] p-6 md:p-8 rounded-3xl border border-black/8 dark:border-white/10 shadow-xs hover:border-black/20 dark:hover:border-white/20 transition-all duration-300 space-y-5"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="bg-[#F4F4F6] text-black border border-black/10 font-mono text-xs px-3 py-0.5 rounded-full uppercase tracking-wider">
+          <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+            <span className="bg-[#F4F4F6] dark:bg-neutral-900 text-black dark:text-white border border-black/10 dark:border-white/10 font-mono text-xs px-3 py-0.5 rounded-full uppercase tracking-wider">
               Kompetensi Mahasiswa • D3 TI UNS
             </span>
-            <span className="bg-[#F4F4F6] text-neutral-600 border border-black/10 font-mono text-xs px-2.5 py-0.5 rounded-full">
+            <span className="bg-[#F4F4F6] dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 border border-black/10 dark:border-white/10 font-mono text-xs px-2.5 py-0.5 rounded-full">
               Real-time Database
             </span>
-            {isLoading && (
-              <RefreshCw className="w-3 h-3 text-neutral-400 animate-spin" />
-            )}
+            {isLoading && <RefreshCw className="w-3 h-3 text-neutral-400 animate-spin" />}
           </div>
-          <h3 className="text-xl font-light text-black tracking-tight">
+          <h3 className="text-xl font-light text-black dark:text-white tracking-tight">
             Papan Peringkat & Lencana Capaian
           </h3>
-          <p className="text-xs text-neutral-500 mt-0.5">
-            Akumulasi skor pemahaman praktikum dan lencana penguasaan modul kelas TI SV UNS yang disinkronkan secara langsung.
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+            Akumulasi skor pemahaman praktikum dan lencana penguasaan modul kelas TI SV UNS yang
+            disinkronkan secara langsung.
           </p>
         </div>
 
@@ -285,7 +282,7 @@ export default function NexedLeaderboard() {
         <div
           role="tablist"
           aria-label="Navigasi Peringkat dan Lencana"
-          className="flex p-1 bg-[#F4F4F6] rounded-full self-start sm:self-auto border border-black/10"
+          className="flex p-1 bg-[#F4F4F6] dark:bg-neutral-900 rounded-full self-start sm:self-auto border border-black/10 dark:border-white/10"
         >
           <button
             type="button"
@@ -294,8 +291,8 @@ export default function NexedLeaderboard() {
             aria-selected={activeTab === "leaderboard"}
             className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
               activeTab === "leaderboard"
-                ? "bg-black text-white shadow-xs"
-                : "text-neutral-600 hover:text-black"
+                ? "bg-black dark:bg-white text-white dark:text-black shadow-xs"
+                : "text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white"
             }`}
           >
             Peringkat XP
@@ -307,8 +304,8 @@ export default function NexedLeaderboard() {
             aria-selected={activeTab === "badges"}
             className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
               activeTab === "badges"
-                ? "bg-black text-white shadow-xs"
-                : "text-neutral-600 hover:text-black"
+                ? "bg-black dark:bg-white text-white dark:text-black shadow-xs"
+                : "text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white"
             }`}
           >
             Koleksi Lencana ({unlockedCount}/{badges.length})
@@ -328,16 +325,12 @@ export default function NexedLeaderboard() {
           >
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-black/8 bg-[#FAFAFA] text-neutral-600 font-mono">
+                <tr className="border-b border-black/8 dark:border-white/10 bg-[#FAFAFA] dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 font-mono">
                   <th className="py-3 px-4 uppercase tracking-wider text-[11px] w-12 text-center rounded-l-xl">
                     Pos
                   </th>
-                  <th className="py-3 px-4 uppercase tracking-wider text-[11px]">
-                    Mahasiswa
-                  </th>
-                  <th className="py-3 px-4 uppercase tracking-wider text-[11px]">
-                    Tier / Gelar
-                  </th>
+                  <th className="py-3 px-4 uppercase tracking-wider text-[11px]">Mahasiswa</th>
+                  <th className="py-3 px-4 uppercase tracking-wider text-[11px]">Tier / Gelar</th>
                   <th className="py-3 px-4 uppercase tracking-wider text-[11px] text-center">
                     Lencana
                   </th>
@@ -346,7 +339,7 @@ export default function NexedLeaderboard() {
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-black/5">
+              <tbody className="divide-y divide-black/5 dark:divide-white/10">
                 {leaderboard.map((entry, idx) => {
                   const isCurrent = isRowCurrentUser(entry);
                   return (
@@ -357,24 +350,30 @@ export default function NexedLeaderboard() {
                       transition={{ duration: 0.15, delay: idx * 0.03 }}
                       className={`transition-colors ${
                         isCurrent
-                          ? "bg-neutral-100/70 border-l-2 border-black font-semibold hover:bg-neutral-100"
-                          : "hover:bg-neutral-50/80"
+                          ? "bg-neutral-100/70 dark:bg-neutral-900 border-l-2 border-black dark:border-white font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                          : "hover:bg-neutral-50/80 dark:hover:bg-neutral-900/60"
                       }`}
                     >
                       <td className="py-3.5 px-4 text-center font-bold text-xs">
                         {entry.rank === 1 ? (
-                          <span className="text-amber-600 font-extrabold font-mono">#1</span>
+                          <span className="text-amber-600 dark:text-amber-400 font-extrabold font-mono">
+                            #1
+                          </span>
                         ) : entry.rank === 2 ? (
-                          <span className="text-neutral-700 font-bold font-mono">#2</span>
+                          <span className="text-neutral-700 dark:text-neutral-300 font-bold font-mono">
+                            #2
+                          </span>
                         ) : entry.rank === 3 ? (
-                          <span className="text-amber-800 font-bold font-mono">#3</span>
+                          <span className="text-amber-800 dark:text-amber-500 font-bold font-mono">
+                            #3
+                          </span>
                         ) : (
                           <span className="text-neutral-400 font-mono">#{entry.rank}</span>
                         )}
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-full bg-black text-white flex items-center justify-center text-xs font-mono font-medium shrink-0">
+                          <div className="w-8 h-8 rounded-full bg-black dark:bg-white text-white dark:text-black flex items-center justify-center text-xs font-mono font-medium shrink-0">
                             {entry.name
                               .split(" ")
                               .map((n) => n[0])
@@ -382,25 +381,29 @@ export default function NexedLeaderboard() {
                               .join("")}
                           </div>
                           <div>
-                            <div className="font-medium text-black flex items-center gap-1.5">
+                            <div className="font-medium text-black dark:text-white flex items-center gap-1.5">
                               <span>{entry.name}</span>
                               {isCurrent && (
-                                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-black text-white">
+                                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-black dark:bg-white text-white dark:text-black">
                                   Anda
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] text-neutral-400 font-mono">{entry.nim}</div>
+                            <div className="text-[11px] text-neutral-400 font-mono">
+                              {entry.nim}
+                            </div>
                           </div>
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 text-neutral-700 font-normal">{entry.level}</td>
-                      <td className="py-3.5 px-4 text-center font-mono font-medium text-black">
+                      <td className="py-3.5 px-4 text-neutral-700 dark:text-neutral-300 font-normal">
+                        {entry.level}
+                      </td>
+                      <td className="py-3.5 px-4 text-center font-mono font-medium text-black dark:text-white">
                         {entry.badgesCount}
                       </td>
                       <td
                         suppressHydrationWarning
-                        className="py-3.5 px-4 text-right font-mono font-medium text-black"
+                        className="py-3.5 px-4 text-right font-mono font-medium text-black dark:text-white"
                       >
                         {`${formatXp(entry.xp)} XP`}
                       </td>
@@ -408,49 +411,51 @@ export default function NexedLeaderboard() {
                   );
                 })}
 
-                {activeAuthUser && activeAuthUser.role === "mahasiswa" && !leaderboard.some(isRowCurrentUser) && (
-                  <tr className="bg-neutral-100/90 border-t-2 border-black/20 font-semibold transition-colors">
-                    <td className="py-3.5 px-4 text-center font-bold text-xs font-mono text-neutral-400">
-                      -
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-black text-white flex items-center justify-center text-xs font-mono font-medium shrink-0">
-                          {activeAuthUser.name
-                            ? activeAuthUser.name
-                                .split(" ")
-                                .map((n) => n[0])
-                                .slice(0, 2)
-                                .join("")
-                            : "AN"}
-                        </div>
-                        <div>
-                          <div className="font-medium text-black flex items-center gap-1.5">
-                            <span>{activeAuthUser.name || "Mahasiswa Aktif"}</span>
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-black text-white">
-                              Anda
-                            </span>
+                {activeAuthUser &&
+                  activeAuthUser.role === "mahasiswa" &&
+                  !leaderboard.some(isRowCurrentUser) && (
+                    <tr className="bg-neutral-100/90 border-t-2 border-black/20 font-semibold transition-colors">
+                      <td className="py-3.5 px-4 text-center font-bold text-xs font-mono text-neutral-400">
+                        -
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-full bg-black text-white flex items-center justify-center text-xs font-mono font-medium shrink-0">
+                            {activeAuthUser.name
+                              ? activeAuthUser.name
+                                  .split(" ")
+                                  .map((n) => n[0])
+                                  .slice(0, 2)
+                                  .join("")
+                              : "AN"}
                           </div>
-                          <div className="text-[11px] text-neutral-400 font-mono">
-                            {activeAuthUser.nimOrNip || "202401999"}
+                          <div>
+                            <div className="font-medium text-black flex items-center gap-1.5">
+                              <span>{activeAuthUser.name || "Mahasiswa Aktif"}</span>
+                              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-black text-white">
+                                Anda
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-neutral-400 font-mono">
+                              {activeAuthUser.nimOrNip || "202401999"}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 text-neutral-700 font-normal">
-                      {getLevelTitle(activeAuthUser.xp ?? 0)}
-                    </td>
-                    <td className="py-3.5 px-4 text-center font-mono font-medium text-black">
-                      {badges.filter((b) => b.unlocked).length}
-                    </td>
-                    <td
-                      suppressHydrationWarning
-                      className="py-3.5 px-4 text-right font-mono font-medium text-black"
-                    >
-                      {`${formatXp(activeAuthUser.xp ?? 0)} XP`}
-                    </td>
-                  </tr>
-                )}
+                      </td>
+                      <td className="py-3.5 px-4 text-neutral-700 font-normal">
+                        {getLevelTitle(activeAuthUser.xp ?? 0)}
+                      </td>
+                      <td className="py-3.5 px-4 text-center font-mono font-medium text-black">
+                        {badges.filter((b) => b.unlocked).length}
+                      </td>
+                      <td
+                        suppressHydrationWarning
+                        className="py-3.5 px-4 text-right font-mono font-medium text-black"
+                      >
+                        {`${formatXp(activeAuthUser.xp ?? 0)} XP`}
+                      </td>
+                    </tr>
+                  )}
               </tbody>
             </table>
           </motion.div>

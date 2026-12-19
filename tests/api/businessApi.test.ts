@@ -90,7 +90,7 @@ describe("Business & Session API Endpoints", () => {
       const json = await res.json();
       expect(json.success).toBe(true);
 
-      const listRes = await getInterventions();
+      const listRes = await getInterventions(new Request("http://localhost:3000/api/interventions"));
       const listJson = await listRes.json();
       expect(listJson.data.some((i: any) => i.studentName === "Budi Santoso")).toBe(true);
     });
@@ -107,7 +107,7 @@ describe("Business & Session API Endpoints", () => {
 
   describe("/api/mastery", () => {
     it("should return class mastery data", async () => {
-      const res = await getMastery();
+      const res = await getMastery(new Request("http://localhost:3000/api/mastery"));
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.success).toBe(true);

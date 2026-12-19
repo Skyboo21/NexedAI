@@ -6,8 +6,10 @@ import {
   BarChart3,
   BookOpen,
   FileText,
+  GraduationCap,
   History,
   LayoutDashboard,
+  Lock,
   Menu,
   Network,
   Settings,
@@ -56,6 +58,12 @@ function getNavIcon(item: NavItem, isActive: boolean) {
 
   if (labelLower.includes("beranda") || hrefLower === "/dashboard") {
     return <LayoutDashboard className={iconClass} />;
+  }
+  if (labelLower.includes("kelas")) {
+    return <GraduationCap className={iconClass} />;
+  }
+  if (labelLower.includes("mandiri")) {
+    return <Lock className={iconClass} />;
   }
   if (labelLower.includes("modul") || hrefLower.startsWith("/modul")) {
     return (

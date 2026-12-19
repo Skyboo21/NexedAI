@@ -1,9 +1,9 @@
 // src/components/TaskTodoList.tsx
 "use client";
 
+import { X } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
-import { X } from "lucide-react";
 
 export interface TaskItem {
   id: number;
@@ -37,10 +37,7 @@ export default function TaskTodoList() {
     const title = newTaskTitle.trim();
     if (!title) return;
 
-    setTasks([
-      ...tasks,
-      { id: Date.now(), title, category: "Umum", completed: false },
-    ]);
+    setTasks([...tasks, { id: Date.now(), title, category: "Umum", completed: false }]);
     setNewTaskTitle("");
 
     // Catat log aktivitas mandiri ke database
@@ -65,17 +62,17 @@ export default function TaskTodoList() {
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-black/8 p-6 shadow-xs hover:border-black/20 transition-all duration-300 flex flex-col h-full">
+    <div className="bg-white dark:bg-[#111113] rounded-3xl border border-black/8 dark:border-white/10 p-6 shadow-xs hover:border-black/20 dark:hover:border-white/20 transition-all duration-300 flex flex-col h-full">
       <div className="flex items-center justify-between gap-3 mb-4">
         <div>
-          <span className="bg-[#F4F4F6] text-black border border-black/10 font-mono text-xs px-3 py-0.5 rounded-full inline-block mb-1.5">
+          <span className="bg-[#F4F4F6] dark:bg-neutral-900 text-black dark:text-white border border-black/10 dark:border-white/10 font-mono text-xs px-3 py-0.5 rounded-full inline-block mb-1.5">
             Checklist Mandiri
           </span>
-          <h3 className="text-base font-light text-black tracking-tight">
+          <h3 className="text-base font-light text-black dark:text-white tracking-tight">
             Daftar Aktivitas Belajar
           </h3>
         </div>
-        <span className="text-xs font-mono px-3 py-1 rounded-full bg-[#F4F4F6] text-neutral-700 border border-black/10">
+        <span className="text-xs font-mono px-3 py-1 rounded-full bg-[#F4F4F6] dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 border border-black/10 dark:border-white/10">
           {tasks.filter((t) => t.completed).length} / {tasks.length} Selesai
         </span>
       </div>
@@ -86,18 +83,18 @@ export default function TaskTodoList() {
           placeholder="Tulis rencana aktivitas baru..."
           value={newTaskTitle}
           onChange={(e) => setNewTaskTitle(e.target.value)}
-          className="flex-1 px-3.5 py-2.5 bg-white border border-black/10 rounded-xl text-black text-xs placeholder:text-neutral-400 focus:outline-none focus:border-black focus:ring-1 focus:ring-black transition-colors"
+          className="flex-1 px-3.5 py-2.5 bg-white dark:bg-neutral-900 border border-black/10 dark:border-white/10 rounded-xl text-black dark:text-white text-xs placeholder:text-neutral-400 focus:outline-none focus:border-black dark:focus:border-white focus:ring-1 focus:ring-black dark:focus:ring-white transition-colors"
         />
         <button
           type="submit"
-          className="px-5 py-2.5 bg-black hover:bg-neutral-800 text-white text-xs font-medium rounded-full transition-all shadow-xs shrink-0 cursor-pointer"
+          className="px-5 py-2.5 bg-black dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 text-white dark:text-black text-xs font-medium rounded-full transition-all shadow-xs shrink-0 cursor-pointer"
         >
           Tambah
         </button>
       </form>
 
       <div
-        className="flex gap-1.5 mb-4 p-1 bg-[#F4F4F6] rounded-full border border-black/10 self-start"
+        className="flex gap-1.5 mb-4 p-1 bg-[#F4F4F6] dark:bg-neutral-900 rounded-full border border-black/10 dark:border-white/10 self-start"
         role="tablist"
       >
         {(["all", "active", "completed"] as const).map((f) => {
@@ -111,8 +108,8 @@ export default function TaskTodoList() {
               onClick={() => setFilter(f)}
               className={`px-3.5 py-1 rounded-full text-xs font-medium transition-all cursor-pointer ${
                 isActive
-                  ? "bg-black text-white shadow-xs"
-                  : "text-neutral-600 hover:text-black"
+                  ? "bg-black dark:bg-white text-white dark:text-black shadow-xs"
+                  : "text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white"
               }`}
             >
               {f === "all" ? "Semua" : f === "active" ? "Aktif" : "Selesai"}
@@ -135,8 +132,8 @@ export default function TaskTodoList() {
               key={task.id}
               className={`flex items-center justify-between p-3.5 rounded-2xl border transition-all ${
                 task.completed
-                  ? "bg-[#FAFAFA] border-black/5 opacity-70"
-                  : "bg-white border-black/8 hover:border-black/20"
+                  ? "bg-[#FAFAFA] dark:bg-neutral-900/60 border-black/5 dark:border-white/5 opacity-70"
+                  : "bg-white dark:bg-neutral-900 border-black/8 dark:border-white/10 hover:border-black/20 dark:hover:border-white/25"
               }`}
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -146,8 +143,8 @@ export default function TaskTodoList() {
                   aria-label={task.completed ? "Tandai belum selesai" : "Tandai selesai"}
                   className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
                     task.completed
-                      ? "bg-black border-black text-white"
-                      : "border-black/20 bg-white hover:border-black"
+                      ? "bg-black dark:bg-white border-black dark:border-white text-white dark:text-black"
+                      : "border-black/20 dark:border-white/20 bg-white dark:bg-neutral-950 hover:border-black dark:hover:border-white"
                   }`}
                 >
                   {task.completed && (
@@ -164,7 +161,9 @@ export default function TaskTodoList() {
                 </button>
                 <span
                   className={`text-xs truncate ${
-                    task.completed ? "line-through text-neutral-400" : "text-black font-normal"
+                    task.completed
+                      ? "line-through text-neutral-400"
+                      : "text-black dark:text-white font-normal"
                   }`}
                 >
                   {task.title}

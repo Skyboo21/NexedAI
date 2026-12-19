@@ -18,6 +18,8 @@ export default function MahasiswaLayout({ children }: { children: React.ReactNod
         userStatusSubtitle="Semester 4 • Algoritma & Pemrograman"
         navItems={[
           { label: "Beranda", href: "/dashboard" },
+          { label: "Ruang Kelas", href: "/ruang-kelas" },
+          { label: "Belajar Mandiri", href: "/belajar-mandiri" },
           {
             label: "Modul Adaptif",
             href: "/modul",

@@ -187,6 +187,20 @@ export default function DosenDashboard() {
     }
   };
 
+  const handleSeedDemo = async () => {
+    setIsSubmittingClass(true);
+    try {
+      const res = await fetch("/api/dosen/seed", { method: "POST" });
+      const json = (await res.json()) as { success: boolean; data?: ClassroomSummary };
+      if (res.ok && json.success && json.data) {
+        setSelectedClassroomId(json.data.id);
+        await fetchMonitoring(json.data.id, false);
+      }
+    } finally {
+      setIsSubmittingClass(false);
+    }
+  };
+
   const handleCreateClassroom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newClassName.trim()) return;
@@ -465,14 +479,25 @@ export default function DosenDashboard() {
               menautkan modul pembelajaran resmi. Hanya mahasiswa yang bergabung ke kelas Anda yang
               akan dipantau progresnya—materi belajar pribadi mahasiswa tetap privat.
             </p>
-            <button
-              type="button"
-              onClick={() => setIsCreateClassOpen(true)}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-black dark:bg-white text-white dark:text-black text-xs font-medium cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Buat Kelas Pertama</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setIsCreateClassOpen(true)}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-black dark:bg-white text-white dark:text-black text-xs font-medium cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Buat Kelas Pertama</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSeedDemo}
+                disabled={isSubmittingClass}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#F4F4F6] dark:bg-neutral-900 text-black dark:text-white border border-black/10 dark:border-white/10 text-xs font-medium cursor-pointer disabled:opacity-50"
+              >
+                <Zap className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                <span>{isSubmittingClass ? "Menyiapkan..." : "Muat Contoh Kelas Demo"}</span>
+              </button>
+            </div>
           </div>
         )}
 
