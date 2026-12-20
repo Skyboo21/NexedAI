@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_FILE_BYTES = process.env.VERCEL ? 4 * 1024 * 1024 : 10 * 1024 * 1024; // 4 MB on Vercel Serverless, 10 MB locally
 
 function inferMimeType(fileName: string, browserMime?: string): string {
   if (browserMime && browserMime !== "application/octet-stream") {
@@ -83,7 +83,12 @@ export async function POST(request: NextRequest) {
     }
     if (buffer.length > MAX_FILE_BYTES) {
       return NextResponse.json(
-        { success: false, message: "Ukuran file maksimal 10 MB." },
+        {
+          success: false,
+          message: process.env.VERCEL
+            ? "Ukuran file maksimal 4 MB di server produksi (Vercel)."
+            : "Ukuran file maksimal 10 MB.",
+        },
         { status: 400 },
       );
     }

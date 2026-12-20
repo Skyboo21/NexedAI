@@ -1120,8 +1120,8 @@ export default function DosenDashboard() {
                   Materi File Kelas ({activeClassroom.name})
                 </h3>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  Unggah PDF, DOCX, PPTX, XLSX, TXT, gambar, atau ZIP (maks 10 MB) agar langsung
-                  bisa dibuka mahasiswa.
+                  Unggah PDF, DOCX, PPTX, XLSX, TXT, gambar, atau ZIP (maks 4 MB di Vercel / 10 MB
+                  lokal) agar langsung bisa dibuka mahasiswa.
                 </p>
               </div>
               <button

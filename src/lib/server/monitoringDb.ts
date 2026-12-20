@@ -336,7 +336,9 @@ export async function listDosenClassrooms(dosenId: string): Promise<ClassroomSum
           createdAt: new Date(String(row.createdAt || Date.now())).toISOString(),
         };
       });
-    } catch {
+    } catch (err) {
+      console.error("[monitoringDb.listDosenClassrooms]", err);
+      markDatabaseUnreachable(err);
       // Fallback below
     }
   }
@@ -346,6 +348,7 @@ export async function listDosenClassrooms(dosenId: string): Promise<ClassroomSum
     .map((c) => {
       const mods = memoryStore.modules.filter((m) => m.classroomId === c.id);
       const enrolls = memoryStore.enrollments.filter((e) => e.classroomId === c.id);
+      const mats = readLocalMaterialsForClassroom(c.id);
       return {
         id: c.id,
         name: c.name,
@@ -356,6 +359,7 @@ export async function listDosenClassrooms(dosenId: string): Promise<ClassroomSum
         studentCount: enrolls.length,
         moduleCount: mods.length,
         modules: mods,
+        materials: mats,
         createdAt: c.createdAt,
       };
     });
@@ -667,7 +671,9 @@ export async function listStudentClassrooms(studentId: string): Promise<Classroo
             createdAt: new Date(String(cls.createdAt || Date.now())).toISOString(),
           };
         });
-    } catch {
+    } catch (err) {
+      console.error("[monitoringDb.listStudentClassrooms]", err);
+      markDatabaseUnreachable(err);
       // fallback
     }
   }
@@ -679,6 +685,7 @@ export async function listStudentClassrooms(studentId: string): Promise<Classroo
       if (!cls) return null;
       const mods = memoryStore.modules.filter((m) => m.classroomId === cls.id);
       const enrolls = memoryStore.enrollments.filter((en) => en.classroomId === cls.id);
+      const mats = readLocalMaterialsForClassroom(cls.id);
       return {
         id: cls.id,
         name: cls.name,
@@ -689,6 +696,7 @@ export async function listStudentClassrooms(studentId: string): Promise<Classroo
         studentCount: enrolls.length,
         moduleCount: mods.length,
         modules: mods,
+        materials: mats,
         createdAt: cls.createdAt,
       };
     })
@@ -1335,6 +1343,28 @@ export async function seedDemoClassroomData(input: {
 
 const LOCAL_MATERIALS_DIR = path.join(process.cwd(), ".next", "nexed-materials");
 
+function readLocalMaterialsForClassroom(classroomId: string): ClassroomMaterialItem[] {
+  try {
+    if (!fs.existsSync(LOCAL_MATERIALS_DIR)) return [];
+    const files = fs.readdirSync(LOCAL_MATERIALS_DIR).filter((f) => f.endsWith(".json"));
+    const items: ClassroomMaterialItem[] = [];
+    for (const file of files) {
+      try {
+        const raw = fs.readFileSync(path.join(LOCAL_MATERIALS_DIR, file), "utf-8");
+        const meta = JSON.parse(raw) as ClassroomMaterialItem;
+        if (meta && meta.classroomId === classroomId) {
+          items.push(meta);
+        }
+      } catch {
+        // skip unreadable meta
+      }
+    }
+    return items.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+  } catch {
+    return [];
+  }
+}
+
 export async function uploadClassroomMaterial(input: {
   classroomId: string;
   dosenId: string;
@@ -1387,8 +1417,17 @@ export async function uploadClassroomMaterial(input: {
       if (err instanceof Error && err.message.includes("bukan milik Anda")) {
         throw err;
       }
+      console.error("[monitoringDb.classroomWrite]", err);
       markDatabaseUnreachable(err);
+      if (process.env.VERCEL) {
+        const msg = err instanceof Error ? err.message : "Gagal menyimpan data ke database.";
+        throw new Error(`Operasi database gagal: ${msg}`);
+      }
     }
+  } else if (process.env.VERCEL) {
+    throw new Error(
+      "Database belum terhubung di server produksi. Periksa DATABASE_URL di Environment Variables Vercel.",
+    );
   }
 
   const id = `cmat-${Date.now()}`;
@@ -1435,8 +1474,17 @@ export async function removeClassroomMaterial(input: {
       if (err instanceof Error && err.message.includes("bukan milik Anda")) {
         throw err;
       }
+      console.error("[monitoringDb.classroomWrite]", err);
       markDatabaseUnreachable(err);
+      if (process.env.VERCEL) {
+        const msg = err instanceof Error ? err.message : "Gagal menyimpan data ke database.";
+        throw new Error(`Operasi database gagal: ${msg}`);
+      }
     }
+  } else if (process.env.VERCEL) {
+    throw new Error(
+      "Database belum terhubung di server produksi. Periksa DATABASE_URL di Environment Variables Vercel.",
+    );
   }
 
   try {
@@ -1661,8 +1709,17 @@ export async function createClassroomAssignment(input: {
       if (err instanceof Error && err.message.includes("bukan milik Anda")) {
         throw err;
       }
+      console.error("[monitoringDb.classroomWrite]", err);
       markDatabaseUnreachable(err);
+      if (process.env.VERCEL) {
+        const msg = err instanceof Error ? err.message : "Gagal menyimpan data ke database.";
+        throw new Error(`Operasi database gagal: ${msg}`);
+      }
     }
+  } else if (process.env.VERCEL) {
+    throw new Error(
+      "Database belum terhubung di server produksi. Periksa DATABASE_URL di Environment Variables Vercel.",
+    );
   }
 
   const fallback: ClassroomAssignmentItem = {
