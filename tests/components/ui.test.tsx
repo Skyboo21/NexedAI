@@ -20,7 +20,9 @@ describe("UI Components & Accessibility", () => {
   it("should render NexedLeaderboard with default XP tab", () => {
     render(<NexedLeaderboard />);
     expect(screen.getByText(/Papan Peringkat & Lencana Capaian/i)).toBeInTheDocument();
-    expect(screen.getByText(/Ucik Dika Maharani/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Memuat peringkat terbaru|Belum ada data peringkat mahasiswa/i),
+    ).toBeInTheDocument();
   });
 
   it("should toggle between Leaderboard and Badges tabs", () => {
@@ -28,8 +30,9 @@ describe("UI Components & Accessibility", () => {
     const badgesTabButton = screen.getByRole("tab", { name: /koleksi lencana/i });
     fireEvent.click(badgesTabButton);
 
-    expect(screen.getByText(/Algo Master/i)).toBeInTheDocument();
-    expect(screen.getByText(/Active Recaller/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Memuat koleksi lencana|Belum ada data lencana yang tersedia/i),
+    ).toBeInTheDocument();
   });
 
   describe("ProfileLayoutClient Role-Adaptive Sidebar", () => {

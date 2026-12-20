@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import type React from "react";
 import { useState } from "react";
-import { GraduationCap, BookOpen, ShieldCheck, Check } from "lucide-react";
 import { type Role, useAuthStore } from "../store/authStore";
 
 export default function Login() {
@@ -40,18 +39,7 @@ export default function Login() {
     performRedirect(target);
   };
 
-  const handleQuickDemo = (demoEmail: string, demoRole: Role, targetPath: string) => {
-    setActiveRole(demoRole);
-    setEmail(demoEmail);
-    setPassword("demo12345");
-    setIsLoading(true);
-
-    login(demoEmail, demoRole);
-
-    setTimeout(() => {
-      performRedirect(targetPath);
-    }, 150);
-  };
+  void setActiveRole;
 
   return (
     <div className="bg-[#F8FAFC] bento-bg-grid text-slate-900 min-h-screen flex items-center justify-center p-4 sm:p-6 lg:p-12 relative font-['Outfit'] antialiased">
@@ -64,75 +52,6 @@ export default function Login() {
           <p className="text-slate-500 text-xs font-medium">
             Masuk ke platform pembelajaran adaptif <strong>NEXED AI</strong>
           </p>
-        </div>
-
-        {/* 1-Click Role Login Presets */}
-        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
-          <div className="text-slate-500 font-medium text-xs uppercase tracking-wider flex items-center justify-between">
-            <span>Pilih Cepat Role Pengguna:</span>
-            <span className="bg-indigo-50 text-indigo-700 border border-indigo-200/80 font-medium text-[10px] px-2 py-0.5 rounded-full">
-              1-Klik Masuk
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2.5">
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={() => handleQuickDemo("mahasiswa@nexed.ai", "mahasiswa", "/dashboard")}
-              className={`p-3 rounded-xl border text-xs font-semibold transition-all text-center flex flex-col items-center gap-1.5 cursor-pointer select-none active:scale-[0.98] ${
-                activeRole === "mahasiswa"
-                  ? "bg-indigo-600 text-white border-indigo-600 shadow-sm shadow-indigo-200"
-                  : "bg-white hover:bg-indigo-50/70 border-slate-200/80 text-slate-700 hover:text-indigo-700"
-              }`}
-            >
-              <GraduationCap className="w-5 h-5 text-indigo-600 group-hover:text-indigo-700" />
-              <span>Mahasiswa</span>
-              {activeRole === "mahasiswa" && (
-                <span className="inline-flex items-center gap-0.5 text-[10px] bg-white/20 px-1.5 py-0.5 rounded-full">
-                  <Check className="w-2.5 h-2.5 inline" /> Masuk...
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={() => handleQuickDemo("dosen@nexed.ai", "dosen", "/dosen-dashboard")}
-              className={`p-3 rounded-xl border text-xs font-semibold transition-all text-center flex flex-col items-center gap-1.5 cursor-pointer select-none active:scale-[0.98] ${
-                activeRole === "dosen"
-                  ? "bg-indigo-600 text-white border-indigo-600 shadow-sm shadow-indigo-200"
-                  : "bg-white hover:bg-indigo-50/70 border-slate-200/80 text-slate-700 hover:text-indigo-700"
-              }`}
-            >
-              <BookOpen className="w-5 h-5 text-indigo-600 group-hover:text-indigo-700" />
-              <span>Dosen</span>
-              {activeRole === "dosen" && (
-                <span className="inline-flex items-center gap-0.5 text-[10px] bg-white/20 px-1.5 py-0.5 rounded-full">
-                  <Check className="w-2.5 h-2.5 inline" /> Masuk...
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={() => handleQuickDemo("admin@nexed.ai", "admin", "/admin-dashboard")}
-              className={`p-3 rounded-xl border text-xs font-semibold transition-all text-center flex flex-col items-center gap-1.5 cursor-pointer select-none active:scale-[0.98] ${
-                activeRole === "admin"
-                  ? "bg-slate-900 text-white border-slate-900 shadow-xs"
-                  : "bg-white hover:bg-slate-100 border-slate-200/80 text-slate-700 hover:text-slate-900"
-              }`}
-            >
-              <ShieldCheck className="w-5 h-5 text-slate-700 group-hover:text-slate-900" />
-              <span>Admin</span>
-              {activeRole === "admin" && (
-                <span className="inline-flex items-center gap-0.5 text-[10px] bg-white/20 px-1.5 py-0.5 rounded-full">
-                  <Check className="w-2.5 h-2.5 inline" /> Masuk...
-                </span>
-              )}
-            </button>
-          </div>
         </div>
 
         {/* Manual Login Form */}
@@ -163,7 +82,6 @@ export default function Login() {
               >
                 Kata Sandi
               </label>
-              <span className="text-[11px] text-indigo-600 font-medium">Demo (Bebas)</span>
             </div>
             <input
               id="login-password-input"

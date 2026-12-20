@@ -8,9 +8,12 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  ClipboardList,
   Clock,
   Copy,
   Download,
+  ExternalLink,
+  FileUp,
   Plus,
   RefreshCw,
   Search,
@@ -22,6 +25,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import ClassroomAssignmentsModal from "../components/ClassroomAssignmentsModal";
 import NexedStudentLogModal from "../components/NexedStudentLogModal";
 import ThemeToggle from "../components/ThemeToggle";
 import { LEARNING_TOPICS } from "../data/learningTopics";
@@ -69,6 +73,20 @@ export default function DosenDashboard() {
   const [customModuleTitle, setCustomModuleTitle] = useState<string>("");
   const [customModuleKey, setCustomModuleKey] = useState<string>("");
   const [isSubmittingModule, setIsSubmittingModule] = useState<boolean>(false);
+
+  // Upload Classroom File Material Modal State
+  const [isMaterialModalOpen, setIsMaterialModalOpen] = useState<boolean>(false);
+  const [materialTitle, setMaterialTitle] = useState<string>("");
+  const [materialFile, setMaterialFile] = useState<File | null>(null);
+  const [isUploadingMaterial, setIsUploadingMaterial] = useState<boolean>(false);
+  const [materialError, setMaterialError] = useState<string | null>(null);
+
+  // Enrolled Students Roster Modal State
+  const [isRosterModalOpen, setIsRosterModalOpen] = useState<boolean>(false);
+  const [rosterSearch, setRosterSearch] = useState<string>("");
+
+  // Classroom Assignments Modal State
+  const [isAssignmentsModalOpen, setIsAssignmentsModalOpen] = useState<boolean>(false);
 
   // Log Modal State
   const [selectedStudent, setSelectedStudent] = useState<MonitoredStudentRow | null>(null);
@@ -187,20 +205,6 @@ export default function DosenDashboard() {
     }
   };
 
-  const handleSeedDemo = async () => {
-    setIsSubmittingClass(true);
-    try {
-      const res = await fetch("/api/dosen/seed", { method: "POST" });
-      const json = (await res.json()) as { success: boolean; data?: ClassroomSummary };
-      if (res.ok && json.success && json.data) {
-        setSelectedClassroomId(json.data.id);
-        await fetchMonitoring(json.data.id, false);
-      }
-    } finally {
-      setIsSubmittingClass(false);
-    }
-  };
-
   const handleCreateClassroom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newClassName.trim()) return;
@@ -270,6 +274,47 @@ export default function DosenDashboard() {
     if (!activeClassroom) return;
     await fetch(
       `/api/dosen/classrooms/modules?classroomId=${encodeURIComponent(activeClassroom.id)}&moduleKey=${encodeURIComponent(moduleKey)}`,
+      { method: "DELETE" },
+    );
+    await fetchMonitoring(activeClassroom.id, false);
+  };
+
+  const handleUploadMaterial = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeClassroom || !materialFile) return;
+    setIsUploadingMaterial(true);
+    setMaterialError(null);
+    try {
+      const formData = new FormData();
+      formData.append("classroomId", activeClassroom.id);
+      if (materialTitle.trim()) {
+        formData.append("title", materialTitle.trim());
+      }
+      formData.append("file", materialFile);
+
+      const res = await fetch("/api/dosen/classrooms/materials", {
+        method: "POST",
+        body: formData,
+      });
+      const json = (await res.json()) as { success: boolean; message?: string };
+      if (res.ok && json.success) {
+        setMaterialTitle("");
+        setMaterialFile(null);
+        await fetchMonitoring(activeClassroom.id, false);
+      } else {
+        setMaterialError(json.message || "Gagal mengunggah file materi.");
+      }
+    } catch {
+      setMaterialError("Terjadi kesalahan jaringan saat mengunggah file.");
+    } finally {
+      setIsUploadingMaterial(false);
+    }
+  };
+
+  const handleDeleteMaterial = async (materialId: string) => {
+    if (!activeClassroom) return;
+    await fetch(
+      `/api/dosen/classrooms/materials?classroomId=${encodeURIComponent(activeClassroom.id)}&materialId=${encodeURIComponent(materialId)}`,
       { method: "DELETE" },
     );
     await fetchMonitoring(activeClassroom.id, false);
@@ -447,14 +492,40 @@ export default function DosenDashboard() {
 
           <div className="flex flex-wrap items-center gap-2.5">
             {activeClassroom && (
-              <button
-                type="button"
-                onClick={() => setIsAddModuleOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F4F4F6] dark:bg-neutral-900 hover:bg-neutral-200 dark:hover:bg-neutral-800 text-black dark:text-white border border-black/10 dark:border-white/10 text-xs font-medium transition-colors cursor-pointer"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>Kelola Modul Kelas ({activeClassroom.moduleCount})</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsRosterModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F4F4F6] dark:bg-neutral-900 hover:bg-neutral-200 dark:hover:bg-neutral-800 text-black dark:text-white border border-black/10 dark:border-white/10 text-xs font-medium transition-colors cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Daftar Mahasiswa ({students.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsAssignmentsModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F4F4F6] dark:bg-neutral-900 hover:bg-neutral-200 dark:hover:bg-neutral-800 text-black dark:text-white border border-black/10 dark:border-white/10 text-xs font-medium transition-colors cursor-pointer"
+                >
+                  <ClipboardList className="w-3.5 h-3.5" />
+                  <span>Penugasan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsMaterialModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F4F4F6] dark:bg-neutral-900 hover:bg-neutral-200 dark:hover:bg-neutral-800 text-black dark:text-white border border-black/10 dark:border-white/10 text-xs font-medium transition-colors cursor-pointer"
+                >
+                  <FileUp className="w-3.5 h-3.5" />
+                  <span>Upload Materi File ({activeClassroom.materials?.length || 0})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsAddModuleOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F4F4F6] dark:bg-neutral-900 hover:bg-neutral-200 dark:hover:bg-neutral-800 text-black dark:text-white border border-black/10 dark:border-white/10 text-xs font-medium transition-colors cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Kelola Modul Kelas ({activeClassroom.moduleCount})</span>
+                </button>
+              </>
             )}
 
             <button
@@ -487,15 +558,6 @@ export default function DosenDashboard() {
               >
                 <Plus className="w-4 h-4" />
                 <span>Buat Kelas Pertama</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleSeedDemo}
-                disabled={isSubmittingClass}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#F4F4F6] dark:bg-neutral-900 text-black dark:text-white border border-black/10 dark:border-white/10 text-xs font-medium cursor-pointer disabled:opacity-50"
-              >
-                <Zap className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                <span>{isSubmittingClass ? "Menyiapkan..." : "Muat Contoh Kelas Demo"}</span>
               </button>
             </div>
           </div>
@@ -1046,6 +1108,281 @@ export default function DosenDashboard() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Modal Upload & Kelola Materi File Kelas */}
+      {isMaterialModalOpen && activeClassroom && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="bg-white dark:bg-[#111113] border border-black/10 dark:border-white/10 rounded-3xl shadow-2xl w-full max-w-lg p-6 space-y-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-semibold text-black dark:text-white">
+                  Materi File Kelas ({activeClassroom.name})
+                </h3>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                  Unggah PDF, DOCX, PPTX, XLSX, TXT, gambar, atau ZIP (maks 10 MB) agar langsung
+                  bisa dibuka mahasiswa.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMaterialModalOpen(false)}
+                className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Daftar Materi Terunggah */}
+            <div className="space-y-2 max-h-48 overflow-y-auto">
+              {!activeClassroom.materials || activeClassroom.materials.length === 0 ? (
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 italic py-2">
+                  Belum ada file materi yang diunggah ke kelas ini.
+                </p>
+              ) : (
+                activeClassroom.materials.map((mat) => (
+                  <div
+                    key={mat.id}
+                    className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#F4F4F6] dark:bg-neutral-900 border border-black/8 dark:border-white/10 text-xs gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium text-black dark:text-white truncate">
+                        {mat.title}
+                      </div>
+                      <div className="text-[10px] font-mono text-neutral-500 dark:text-neutral-400 truncate">
+                        {mat.fileName} • {(mat.fileSize / 1024).toFixed(1)} KB
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <a
+                        href={`/api/materials/${mat.id}/download`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-neutral-800 border border-black/10 dark:border-white/10 text-[11px] font-medium text-black dark:text-white hover:opacity-80"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        <span>Buka</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMaterial(mat.id)}
+                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                        title="Hapus file materi"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Form Upload File Baru */}
+            <form
+              onSubmit={handleUploadMaterial}
+              className="space-y-3 pt-3 border-t border-black/8 dark:border-white/10"
+            >
+              <div>
+                <label
+                  htmlFor="material-title-input"
+                  className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1"
+                >
+                  Judul Materi (Opsional)
+                </label>
+                <input
+                  id="material-title-input"
+                  type="text"
+                  value={materialTitle}
+                  onChange={(e) => setMaterialTitle(e.target.value)}
+                  placeholder="Contoh: Slide Pertemuan 1 - Algoritma"
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#F4F4F6] dark:bg-neutral-900 border border-black/10 dark:border-white/10 text-xs text-black dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="material-file-input"
+                  className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1"
+                >
+                  Pilih File Materi (PDF, DOCX, PPTX, TXT, dll.)
+                </label>
+                <input
+                  id="material-file-input"
+                  type="file"
+                  required
+                  accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.csv,.zip,image/*"
+                  onChange={(e) => setMaterialFile(e.target.files?.[0] || null)}
+                  className="w-full text-xs text-neutral-600 dark:text-neutral-300 file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-medium file:bg-black file:text-white dark:file:bg-white dark:file:text-black cursor-pointer"
+                />
+              </div>
+
+              {materialError && <p className="text-xs text-rose-500">{materialError}</p>}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsMaterialModalOpen(false)}
+                  className="px-4 py-2 rounded-full text-xs font-medium bg-[#F4F4F6] dark:bg-neutral-900 text-black dark:text-white cursor-pointer"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="submit"
+                  disabled={isUploadingMaterial || !materialFile}
+                  className="px-5 py-2 rounded-full text-xs font-medium bg-black dark:bg-white text-white dark:text-black cursor-pointer disabled:opacity-50"
+                >
+                  {isUploadingMaterial ? "Mengunggah..." : "Unggah ke Kelas"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Daftar Mahasiswa yang Masuk di Kelas */}
+      {isRosterModalOpen && activeClassroom && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="bg-white dark:bg-[#111113] border border-black/10 dark:border-white/10 rounded-3xl shadow-2xl w-full max-w-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-black dark:text-white">
+                  Daftar Mahasiswa di {activeClassroom.name}
+                </h3>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                  Total {students.length} mahasiswa terdaftar • Kode kelas:{" "}
+                  <span className="font-mono font-semibold text-black dark:text-white">
+                    {activeClassroom.code}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsRosterModalOpen(false)}
+                aria-label="Tutup daftar mahasiswa"
+                className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {students.length > 0 && (
+              <div className="relative">
+                <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={rosterSearch}
+                  onChange={(e) => setRosterSearch(e.target.value)}
+                  placeholder="Cari nama, NIM, atau email mahasiswa..."
+                  className="w-full pl-10 pr-4 py-2 bg-[#F4F4F6] dark:bg-neutral-900 border border-black/10 dark:border-white/10 rounded-full text-xs text-black dark:text-white placeholder:text-neutral-500 focus:outline-none focus:border-black dark:focus:border-white"
+                />
+              </div>
+            )}
+
+            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+              {students.length === 0 ? (
+                <div className="p-6 rounded-2xl border border-dashed border-black/15 dark:border-white/15 text-center space-y-3">
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                    Belum ada mahasiswa yang bergabung ke kelas ini. Bagikan kode kelas berikut ke
+                    mahasiswa Anda:
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleCopyClassCode}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#F4F4F6] dark:bg-neutral-900 border border-black/10 dark:border-white/15 text-xs font-mono font-semibold text-black dark:text-white cursor-pointer"
+                  >
+                    <span>{activeClassroom.code}</span>
+                    {copiedCode ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-neutral-500" />
+                    )}
+                  </button>
+                </div>
+              ) : (
+                students
+                  .filter((s) => {
+                    const q = rosterSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      s.name.toLowerCase().includes(q) ||
+                      s.nim.toLowerCase().includes(q) ||
+                      s.email.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((student) => (
+                    <div
+                      key={student.id}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-[#FAFAFA] dark:bg-neutral-900 border border-black/8 dark:border-white/10"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-black dark:bg-white text-white dark:text-black flex items-center justify-center text-xs font-mono font-semibold shrink-0">
+                          {student.name
+                            .split(" ")
+                            .filter(Boolean)
+                            .map((n) => n[0]?.toUpperCase())
+                            .slice(0, 2)
+                            .join("")}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-black dark:text-white truncate">
+                            {student.name}
+                          </div>
+                          <div className="text-[11px] font-mono text-neutral-500 dark:text-neutral-400 truncate">
+                            NIM: {student.nim} • {student.email}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full border ${
+                            student.status === "Tuntas"
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                              : student.status === "Tertinggal"
+                                ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                                : "bg-[#F4F4F6] dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border-black/10 dark:border-white/15"
+                          }`}
+                        >
+                          {student.progressPercent}% • {student.status}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsRosterModalOpen(false);
+                            handleOpenLog(student);
+                          }}
+                          className="px-3 py-1 rounded-full bg-white dark:bg-neutral-800 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black border border-black/10 dark:border-white/10 text-[11px] font-medium text-black dark:text-white transition-colors cursor-pointer"
+                        >
+                          Tinjau Log
+                        </button>
+                      </div>
+                    </div>
+                  ))
+              )}
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-black/8 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => setIsRosterModalOpen(false)}
+                className="px-4 py-2 rounded-full text-xs font-medium bg-[#F4F4F6] dark:bg-neutral-900 text-black dark:text-white cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Penugasan Kelas */}
+      {activeClassroom && (
+        <ClassroomAssignmentsModal
+          isOpen={isAssignmentsModalOpen}
+          classroomId={activeClassroom.id}
+          classroomName={activeClassroom.name}
+          totalStudents={students.length}
+          onClose={() => setIsAssignmentsModalOpen(false)}
+        />
       )}
 
       {/* Modal Tinjau Log Aktivitas & Intervensi Dosen */}

@@ -29,111 +29,8 @@ export interface BadgeItem {
   unlockedAt?: string | null;
 }
 
-const FALLBACK_LEADERBOARD: LeaderboardEntry[] = [
-  {
-    rank: 1,
-    name: "Ucik Dika Maharani",
-    nim: "202401012",
-    xp: 2450,
-    badgesCount: 6,
-    level: "Lvl 7 • Scholar",
-    isCurrentUser: false,
-  },
-  {
-    rank: 2,
-    name: "Muhammad Hariz Lazuardi",
-    nim: "M3124001",
-    email: "mahasiswa@nexed.ai",
-    xp: 2180,
-    badgesCount: 5,
-    level: "Lvl 7 • Scholar",
-    isCurrentUser: false,
-  },
-  {
-    rank: 3,
-    name: "Zam Zam Zahrina",
-    nim: "202401015",
-    xp: 1950,
-    badgesCount: 4,
-    level: "Lvl 5 • Apprentice",
-    isCurrentUser: false,
-  },
-  {
-    rank: 4,
-    name: "Siti Aminah",
-    nim: "202401092",
-    xp: 1420,
-    badgesCount: 3,
-    level: "Lvl 3 • Praktikan Terampil",
-    isCurrentUser: false,
-  },
-  {
-    rank: 5,
-    name: "Budi Santoso",
-    nim: "202401048",
-    xp: 980,
-    badgesCount: 2,
-    level: "Lvl 2 • Learner",
-    isCurrentUser: false,
-  },
-];
-
-const FALLBACK_BADGES: BadgeItem[] = [
-  {
-    id: "b1",
-    code: "algo_master",
-    title: "Algo Master",
-    description: "Menuntaskan modul algoritma sorting dengan skor 100",
-    unlocked: true,
-    tier: "Gold",
-    iconName: "Trophy",
-  },
-  {
-    id: "b2",
-    code: "active_recaller",
-    title: "Active Recaller",
-    description: "Menjawab kuis active recall dengan performa konsisten",
-    unlocked: true,
-    tier: "Gold",
-    iconName: "Zap",
-  },
-  {
-    id: "b3",
-    code: "deep_thinker",
-    title: "Deep Thinker",
-    description: "Menganalisis konsep komputasi bersama Nexed AI Tutor",
-    unlocked: true,
-    tier: "Silver",
-    iconName: "Brain",
-  },
-  {
-    id: "b4",
-    code: "target_achiever",
-    title: "Target Achiever",
-    description: "Menyelesaikan target modul belajar terstruktur kurikulum",
-    unlocked: false,
-    tier: "Silver",
-    iconName: "Target",
-  },
-  {
-    id: "b5",
-    code: "bug_hunter",
-    title: "Bug Hunter",
-    description: "Menyelesaikan 10 latihan pengujian logika dan penanganan kasus batas",
-    unlocked: false,
-    tier: "Bronze",
-    iconName: "Shield",
-  },
-  {
-    id: "b6",
-    code: "speed_demon",
-    title: "Speed Demon",
-    description: "Menyelesaikan evaluasi mandiri secara tangkas dan tuntas",
-    unlocked: false,
-    tier: "Bronze",
-    iconName: "Rocket",
-  },
-];
+const EMPTY_LEADERBOARD: LeaderboardEntry[] = [];
+const EMPTY_BADGES: BadgeItem[] = [];
 
 function formatXp(xp: number): string {
   return xp.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
@@ -178,8 +75,8 @@ export default function NexedLeaderboard() {
   const [mounted, setMounted] = useState(false);
   const activeAuthUser = mounted ? storeAuthUser : null;
   const [activeTab, setActiveTab] = useState<"leaderboard" | "badges">("leaderboard");
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>(FALLBACK_LEADERBOARD);
-  const [badges, setBadges] = useState<BadgeItem[]>(FALLBACK_BADGES);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>(EMPTY_LEADERBOARD);
+  const [badges, setBadges] = useState<BadgeItem[]>(EMPTY_BADGES);
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
@@ -340,6 +237,18 @@ export default function NexedLeaderboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/5 dark:divide-white/10">
+                {leaderboard.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="py-10 px-4 text-center text-xs text-neutral-500 dark:text-neutral-400"
+                    >
+                      {isLoading
+                        ? "Memuat peringkat terbaru dari database..."
+                        : "Belum ada data peringkat mahasiswa. Mulai belajar untuk mengumpulkan XP."}
+                    </td>
+                  </tr>
+                )}
                 {leaderboard.map((entry, idx) => {
                   const isCurrent = isRowCurrentUser(entry);
                   return (
@@ -468,54 +377,66 @@ export default function NexedLeaderboard() {
             transition={{ duration: 0.2 }}
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"
           >
-            {badges.map((b, idx) => (
-              <motion.div
-                key={b.id || b.code}
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.2, delay: idx * 0.04 }}
-                className={`p-4 rounded-2xl border transition-all flex items-start gap-3 ${
-                  b.unlocked
-                    ? "bg-white border-black/8 shadow-2xs hover:border-black/20"
-                    : "bg-[#FAFAFA] border-black/5 opacity-60"
-                }`}
-              >
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0 ${
-                    b.unlocked ? "bg-[#F4F4F6] border border-black/10 text-black" : "bg-neutral-200"
+            {badges.length === 0 ? (
+              <div className="col-span-full py-10 px-4 text-center rounded-2xl border border-dashed border-black/15 dark:border-white/15 text-xs text-neutral-500 dark:text-neutral-400">
+                {isLoading
+                  ? "Memuat koleksi lencana..."
+                  : "Belum ada data lencana yang tersedia. Selesaikan modul atau kuis untuk membuka lencana pertamamu."}
+              </div>
+            ) : (
+              badges.map((b, idx) => (
+                <motion.div
+                  key={b.id || b.code}
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.2, delay: idx * 0.04 }}
+                  className={`p-4 rounded-2xl border transition-all flex items-start gap-3 ${
+                    b.unlocked
+                      ? "bg-white dark:bg-neutral-900 border-black/8 dark:border-white/15 shadow-2xs hover:border-black/20 dark:hover:border-white/30"
+                      : "bg-[#FAFAFA] dark:bg-neutral-900/50 border-black/5 dark:border-white/10 opacity-60"
                   }`}
                 >
-                  {getBadgeIcon(b.iconName, b.tier)}
-                </div>
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <h4 className="font-medium text-xs text-black">{b.title}</h4>
-                    <span
-                      className={`text-[9px] font-mono px-2 py-0.5 rounded-full border border-black/10 ${
-                        b.tier === "Gold"
-                          ? "bg-amber-100 text-amber-900"
-                          : b.tier === "Silver"
-                            ? "bg-[#F4F4F6] text-neutral-700"
-                            : "bg-amber-50 text-amber-900"
-                      }`}
-                    >
-                      {b.tier}
-                    </span>
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0 ${
+                      b.unlocked
+                        ? "bg-[#F4F4F6] dark:bg-neutral-800 border border-black/10 dark:border-white/10 text-black dark:text-white"
+                        : "bg-neutral-200 dark:bg-neutral-800"
+                    }`}
+                  >
+                    {getBadgeIcon(b.iconName, b.tier)}
                   </div>
-                  <p className="text-[11px] text-neutral-500 leading-snug">{b.description}</p>
-                  <div className="text-[10px] font-mono pt-0.5">
-                    {b.unlocked ? (
-                      <span className="text-emerald-800 font-medium inline-flex items-center gap-1">
-                        <Check className="w-3 h-3 text-emerald-600" />
-                        Terbuka
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <h4 className="font-medium text-xs text-black dark:text-white">{b.title}</h4>
+                      <span
+                        className={`text-[9px] font-mono px-2 py-0.5 rounded-full border border-black/10 dark:border-white/10 ${
+                          b.tier === "Gold"
+                            ? "bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300"
+                            : b.tier === "Silver"
+                              ? "bg-[#F4F4F6] dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300"
+                              : "bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-300"
+                        }`}
+                      >
+                        {b.tier}
                       </span>
-                    ) : (
-                      <span className="text-neutral-400">Belum Tercapai</span>
-                    )}
+                    </div>
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug">
+                      {b.description}
+                    </p>
+                    <div className="text-[10px] font-mono pt-0.5">
+                      {b.unlocked ? (
+                        <span className="text-emerald-800 dark:text-emerald-400 font-medium inline-flex items-center gap-1">
+                          <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                          Terbuka
+                        </span>
+                      ) : (
+                        <span className="text-neutral-400">Belum Tercapai</span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </motion.div>
-            ))}
+                </motion.div>
+              ))
+            )}
           </motion.div>
         )}
       </AnimatePresence>

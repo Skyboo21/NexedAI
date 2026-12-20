@@ -16,6 +16,16 @@ export interface ClassroomModuleItem {
   createdAt: string;
 }
 
+export interface ClassroomMaterialItem {
+  id: string;
+  classroomId: string;
+  title: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  createdAt: string;
+}
+
 export interface ClassroomSummary {
   id: string;
   name: string;
@@ -26,6 +36,7 @@ export interface ClassroomSummary {
   studentCount: number;
   moduleCount: number;
   modules: ClassroomModuleItem[];
+  materials?: ClassroomMaterialItem[];
   createdAt: string;
 }
 
@@ -117,6 +128,8 @@ interface MonitoringFallbackStore {
   }>;
   modules: Array<ClassroomModuleItem>;
   interventions: Array<InterventionItem>;
+  assignments: Array<ClassroomAssignmentItem>;
+  submissions: Array<AssignmentSubmissionItem>;
 }
 
 const FALLBACK_STORE_PATH = path.join(process.cwd(), ".next", "nexed-monitoring-store.json");
@@ -134,6 +147,8 @@ function readFallbackStore(): MonitoringFallbackStore {
     enrollments: [],
     modules: [],
     interventions: [],
+    assignments: [],
+    submissions: [],
   };
   try {
     if (fs.existsSync(FALLBACK_STORE_PATH)) {
@@ -144,6 +159,8 @@ function readFallbackStore(): MonitoringFallbackStore {
         enrollments: Array.isArray(parsed.enrollments) ? parsed.enrollments : [],
         modules: Array.isArray(parsed.modules) ? parsed.modules : [],
         interventions: Array.isArray(parsed.interventions) ? parsed.interventions : [],
+        assignments: Array.isArray(parsed.assignments) ? parsed.assignments : [],
+        submissions: Array.isArray(parsed.submissions) ? parsed.submissions : [],
       };
       globalForMonitoring.__nexedMonitoringStore = hydrated;
       return hydrated;
@@ -268,6 +285,18 @@ export async function listDosenClassrooms(dosenId: string): Promise<ClassroomSum
         include: {
           enrollments: { select: { id: true } },
           modules: { orderBy: { createdAt: "desc" } },
+          materials: {
+            select: {
+              id: true,
+              classroomId: true,
+              title: true,
+              fileName: true,
+              mimeType: true,
+              fileSize: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: "desc" },
+          },
         },
         orderBy: { createdAt: "desc" },
       });
@@ -276,6 +305,9 @@ export async function listDosenClassrooms(dosenId: string): Promise<ClassroomSum
         const enrollments = Array.isArray(row.enrollments) ? row.enrollments : [];
         const modulesRaw = Array.isArray(row.modules)
           ? (row.modules as Array<Record<string, unknown>>)
+          : [];
+        const materialsRaw = Array.isArray(row.materials)
+          ? (row.materials as Array<Record<string, unknown>>)
           : [];
         return {
           id: String(row.id),
@@ -291,6 +323,15 @@ export async function listDosenClassrooms(dosenId: string): Promise<ClassroomSum
             moduleKey: String(m.moduleKey),
             moduleTitle: String(m.moduleTitle),
             createdAt: new Date(String(m.createdAt || Date.now())).toISOString(),
+          })),
+          materials: materialsRaw.map((mat) => ({
+            id: String(mat.id),
+            classroomId: String(mat.classroomId),
+            title: String(mat.title),
+            fileName: String(mat.fileName),
+            mimeType: String(mat.mimeType),
+            fileSize: Number(mat.fileSize || 0),
+            createdAt: new Date(String(mat.createdAt || Date.now())).toISOString(),
           })),
           createdAt: new Date(String(row.createdAt || Date.now())).toISOString(),
         };
@@ -567,6 +608,18 @@ export async function listStudentClassrooms(studentId: string): Promise<Classroo
             include: {
               dosen: { select: { name: true } },
               modules: { orderBy: { createdAt: "desc" } },
+              materials: {
+                select: {
+                  id: true,
+                  classroomId: true,
+                  title: true,
+                  fileName: true,
+                  mimeType: true,
+                  fileSize: true,
+                  createdAt: true,
+                },
+                orderBy: { createdAt: "desc" },
+              },
               enrollments: { select: { id: true } },
             },
           },
@@ -581,6 +634,9 @@ export async function listStudentClassrooms(studentId: string): Promise<Classroo
           const dosenObj = cls.dosen as Record<string, unknown> | undefined;
           const modulesRaw = Array.isArray(cls.modules)
             ? (cls.modules as Array<Record<string, unknown>>)
+            : [];
+          const materialsRaw = Array.isArray(cls.materials)
+            ? (cls.materials as Array<Record<string, unknown>>)
             : [];
           const enrollments = Array.isArray(cls.enrollments) ? cls.enrollments : [];
           return {
@@ -598,6 +654,15 @@ export async function listStudentClassrooms(studentId: string): Promise<Classroo
               moduleKey: String(m.moduleKey),
               moduleTitle: String(m.moduleTitle),
               createdAt: new Date(String(m.createdAt || Date.now())).toISOString(),
+            })),
+            materials: materialsRaw.map((mat) => ({
+              id: String(mat.id),
+              classroomId: String(mat.classroomId),
+              title: String(mat.title),
+              fileName: String(mat.fileName),
+              mimeType: String(mat.mimeType),
+              fileSize: Number(mat.fileSize || 0),
+              createdAt: new Date(String(mat.createdAt || Date.now())).toISOString(),
             })),
             createdAt: new Date(String(cls.createdAt || Date.now())).toISOString(),
           };
@@ -838,17 +903,20 @@ export async function getDosenMonitoringData(input: {
         const studentEmail = String(student.email || "");
         const nim = String(student.nimOrNip || "-");
 
-        // Strictly scope progress to modules belonging to this classroom
+        // Strictly scope progress to this classroom and its assigned modules/materials
         let progressList: Array<Record<string, unknown>> = [];
-        if (progressDelegate && allowedModuleKeys.size > 0) {
+        if (progressDelegate) {
+          const orConditions: Array<Record<string, unknown>> = [
+            { classroomId: selectedClassroom.id },
+          ];
+          if (allowedModuleKeys.size > 0) {
+            orConditions.push({ moduleKey: { in: Array.from(allowedModuleKeys) } });
+          }
           progressList = await progressDelegate
             .findMany({
               where: {
                 userId: studentId,
-                OR: [
-                  { classroomId: selectedClassroom.id },
-                  { moduleKey: { in: Array.from(allowedModuleKeys) } },
-                ],
+                OR: orConditions,
               },
               orderBy: { updatedAt: "desc" },
             })
@@ -893,8 +961,10 @@ export async function getDosenMonitoringData(input: {
             : 0;
         const failedQuizCount = quizActivities.filter((q) => Number(q.score || 0) < 70).length;
 
-        // Calculate average progress across assigned class modules
-        const totalMods = Math.max(selectedClassroom.modules.length, progressList.length, 1);
+        // Calculate average progress across assigned class modules AND uploaded file materials
+        const assignedItemsCount =
+          selectedClassroom.modules.length + (selectedClassroom.materials?.length || 0);
+        const totalMods = Math.max(assignedItemsCount, progressList.length, 1);
         const sumProgress = progressList.reduce(
           (acc, p) => acc + Number(p.progressPercent || 0),
           0,
@@ -1261,4 +1331,596 @@ export async function seedDemoClassroomData(input: {
 
   const updated = await listDosenClassrooms(input.dosenId);
   return updated[0] || created;
+}
+
+const LOCAL_MATERIALS_DIR = path.join(process.cwd(), ".next", "nexed-materials");
+
+export async function uploadClassroomMaterial(input: {
+  classroomId: string;
+  dosenId: string;
+  title: string;
+  fileName: string;
+  mimeType: string;
+  fileData: Buffer;
+}): Promise<ClassroomMaterialItem> {
+  const classroomDelegate = getDelegate("classroom");
+  const materialDelegate = getDelegate("classroomMaterial");
+
+  if (isDatabaseReachable() && classroomDelegate && materialDelegate) {
+    try {
+      const cls = await classroomDelegate.findUnique({ where: { id: input.classroomId } });
+      if (!cls || String(cls.dosenId) !== input.dosenId) {
+        throw new Error("Kelas tidak ditemukan atau bukan milik Anda.");
+      }
+
+      const created = await materialDelegate.create({
+        data: {
+          classroomId: input.classroomId,
+          dosenId: input.dosenId,
+          title: input.title.trim(),
+          fileName: input.fileName,
+          mimeType: input.mimeType,
+          fileSize: input.fileData.length,
+          fileData: input.fileData,
+        },
+        select: {
+          id: true,
+          classroomId: true,
+          title: true,
+          fileName: true,
+          mimeType: true,
+          fileSize: true,
+          createdAt: true,
+        },
+      });
+
+      return {
+        id: String(created.id),
+        classroomId: String(created.classroomId),
+        title: String(created.title),
+        fileName: String(created.fileName),
+        mimeType: String(created.mimeType),
+        fileSize: Number(created.fileSize || input.fileData.length),
+        createdAt: new Date(String(created.createdAt || Date.now())).toISOString(),
+      };
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("bukan milik Anda")) {
+        throw err;
+      }
+      markDatabaseUnreachable(err);
+    }
+  }
+
+  const id = `cmat-${Date.now()}`;
+  const meta: ClassroomMaterialItem = {
+    id,
+    classroomId: input.classroomId,
+    title: input.title.trim(),
+    fileName: input.fileName,
+    mimeType: input.mimeType,
+    fileSize: input.fileData.length,
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    fs.mkdirSync(LOCAL_MATERIALS_DIR, { recursive: true });
+    fs.writeFileSync(path.join(LOCAL_MATERIALS_DIR, `${id}.bin`), input.fileData);
+    fs.writeFileSync(path.join(LOCAL_MATERIALS_DIR, `${id}.json`), JSON.stringify(meta), "utf-8");
+  } catch {
+    // ignore read-only errors
+  }
+
+  return meta;
+}
+
+export async function removeClassroomMaterial(input: {
+  classroomId: string;
+  dosenId: string;
+  materialId: string;
+}): Promise<void> {
+  const classroomDelegate = getDelegate("classroom");
+  const materialDelegate = getDelegate("classroomMaterial");
+
+  if (isDatabaseReachable() && classroomDelegate && materialDelegate) {
+    try {
+      const cls = await classroomDelegate.findUnique({ where: { id: input.classroomId } });
+      if (!cls || String(cls.dosenId) !== input.dosenId) {
+        throw new Error("Kelas tidak ditemukan atau bukan milik Anda.");
+      }
+      await materialDelegate.deleteMany({
+        where: { id: input.materialId, classroomId: input.classroomId },
+      });
+      return;
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("bukan milik Anda")) {
+        throw err;
+      }
+      markDatabaseUnreachable(err);
+    }
+  }
+
+  try {
+    fs.unlinkSync(path.join(LOCAL_MATERIALS_DIR, `${input.materialId}.bin`));
+    fs.unlinkSync(path.join(LOCAL_MATERIALS_DIR, `${input.materialId}.json`));
+  } catch {
+    // ignore
+  }
+}
+
+export async function getClassroomMaterialFile(input: {
+  materialId: string;
+  userId: string;
+  userRole: string;
+}): Promise<{
+  classroomId: string;
+  title: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  fileData: Buffer;
+} | null> {
+  const materialDelegate = getDelegate("classroomMaterial");
+  const enrollmentDelegate = getDelegate("classroomEnrollment");
+
+  if (isDatabaseReachable() && materialDelegate) {
+    try {
+      const row = await materialDelegate.findUnique({
+        where: { id: input.materialId },
+        include: { classroom: { select: { dosenId: true } } },
+      });
+      if (!row) return null;
+
+      const classroomId = String(row.classroomId);
+      const clsObj = row.classroom as Record<string, unknown> | undefined;
+      const isOwner = clsObj && String(clsObj.dosenId) === input.userId;
+      const isAdmin = input.userRole === "admin";
+
+      let isEnrolled = false;
+      if (!isOwner && !isAdmin && enrollmentDelegate) {
+        const enr = await enrollmentDelegate.findFirst({
+          where: { classroomId, studentId: input.userId },
+        });
+        isEnrolled = Boolean(enr);
+      }
+
+      if (!isOwner && !isAdmin && !isEnrolled) {
+        throw new Error("Anda tidak terdaftar di kelas materi ini.");
+      }
+
+      const rawData = row.fileData;
+      const buffer = Buffer.isBuffer(rawData)
+        ? rawData
+        : rawData instanceof Uint8Array
+          ? Buffer.from(rawData)
+          : Buffer.from(String(rawData || ""), "base64");
+
+      return {
+        classroomId,
+        title: String(row.title),
+        fileName: String(row.fileName),
+        mimeType: String(row.mimeType || "application/octet-stream"),
+        fileSize: buffer.length,
+        fileData: buffer,
+      };
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("tidak terdaftar")) {
+        throw err;
+      }
+      markDatabaseUnreachable(err);
+    }
+  }
+
+  try {
+    const metaPath = path.join(LOCAL_MATERIALS_DIR, `${input.materialId}.json`);
+    const binPath = path.join(LOCAL_MATERIALS_DIR, `${input.materialId}.bin`);
+    if (fs.existsSync(metaPath) && fs.existsSync(binPath)) {
+      const meta = JSON.parse(fs.readFileSync(metaPath, "utf-8")) as ClassroomMaterialItem;
+      const fileData = fs.readFileSync(binPath);
+      return {
+        classroomId: meta.classroomId,
+        title: meta.title,
+        fileName: meta.fileName,
+        mimeType: meta.mimeType,
+        fileSize: fileData.length,
+        fileData,
+      };
+    }
+  } catch {
+    // ignore
+  }
+
+  return null;
+}
+
+export async function recordMaterialAccess(input: {
+  studentId: string;
+  classroomId: string;
+  materialId: string;
+  title: string;
+  fileName: string;
+  action: "open" | "download";
+}): Promise<void> {
+  if (!isDatabaseReachable() || input.studentId.startsWith("guest-")) return;
+
+  const moduleKey = `material-${input.materialId}`;
+  const progressDelegate = getDelegate("userLearningProgress");
+
+  try {
+    if (progressDelegate?.upsert) {
+      await progressDelegate.upsert({
+        where: { userId_moduleKey: { userId: input.studentId, moduleKey } },
+        create: {
+          userId: input.studentId,
+          classroomId: input.classroomId,
+          moduleKey,
+          moduleTitle: input.title,
+          completedStageIds: [1],
+          checkedActions: { accessedAt: new Date().toISOString(), action: input.action },
+          progressPercent: 100,
+        },
+        update: {
+          classroomId: input.classroomId,
+          moduleTitle: input.title,
+          progressPercent: 100,
+          checkedActions: { accessedAt: new Date().toISOString(), action: input.action },
+        },
+      });
+    }
+
+    await prisma.learningActivity.create({
+      data: {
+        userId: input.studentId,
+        classroomId: input.classroomId,
+        type: "module_step",
+        title:
+          input.action === "download"
+            ? `Mengunduh Materi: ${input.title}`
+            : `Membuka Materi: ${input.title}`,
+        description: `Mahasiswa ${input.action === "download" ? "mengunduh" : "membuka"} file "${input.fileName}" pada ruang kelas.`,
+        xpEarned: 10,
+        metadata: JSON.stringify({
+          moduleKey,
+          materialId: input.materialId,
+          classroomId: input.classroomId,
+          action: input.action,
+        }),
+      } as unknown as Parameters<typeof prisma.learningActivity.create>[0]["data"],
+    });
+  } catch (err) {
+    markDatabaseUnreachable(err);
+  }
+}
+
+export interface AssignmentSubmissionItem {
+  id: string;
+  assignmentId: string;
+  studentId: string;
+  studentName: string;
+  studentNim: string;
+  content: string;
+  status: "Dikumpulkan" | "Dinilai" | "Perlu Revisi";
+  feedback: string | null;
+  submittedAt: string;
+}
+
+export interface ClassroomAssignmentItem {
+  id: string;
+  classroomId: string;
+  dosenId: string;
+  title: string;
+  description: string;
+  dueDate: string | null;
+  createdAt: string;
+  submissionCount: number;
+  mySubmission?: AssignmentSubmissionItem | null;
+  submissions?: AssignmentSubmissionItem[];
+}
+
+export async function createClassroomAssignment(input: {
+  classroomId: string;
+  dosenId: string;
+  title: string;
+  description: string;
+  dueDate?: string | null;
+}): Promise<ClassroomAssignmentItem> {
+  const classroomDelegate = getDelegate("classroom");
+  const assignmentDelegate = getDelegate("classroomAssignment");
+
+  const parsedDueDate =
+    input.dueDate && !Number.isNaN(Date.parse(input.dueDate)) ? new Date(input.dueDate) : null;
+
+  if (isDatabaseReachable() && classroomDelegate && assignmentDelegate) {
+    try {
+      const cls = await classroomDelegate.findUnique({ where: { id: input.classroomId } });
+      if (!cls || String(cls.dosenId) !== input.dosenId) {
+        throw new Error("Kelas tidak ditemukan atau bukan milik Anda.");
+      }
+
+      const created = await assignmentDelegate.create({
+        data: {
+          classroomId: input.classroomId,
+          dosenId: input.dosenId,
+          title: input.title.trim(),
+          description: input.description.trim(),
+          dueDate: parsedDueDate,
+        },
+      });
+
+      return {
+        id: String(created.id),
+        classroomId: String(created.classroomId),
+        dosenId: String(created.dosenId),
+        title: String(created.title),
+        description: String(created.description),
+        dueDate: created.dueDate ? new Date(String(created.dueDate)).toISOString() : null,
+        createdAt: new Date(String(created.createdAt || Date.now())).toISOString(),
+        submissionCount: 0,
+        submissions: [],
+      };
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("bukan milik Anda")) {
+        throw err;
+      }
+      markDatabaseUnreachable(err);
+    }
+  }
+
+  const fallback: ClassroomAssignmentItem = {
+    id: `asg-${Date.now()}`,
+    classroomId: input.classroomId,
+    dosenId: input.dosenId,
+    title: input.title.trim(),
+    description: input.description.trim(),
+    dueDate: parsedDueDate ? parsedDueDate.toISOString() : null,
+    createdAt: new Date().toISOString(),
+    submissionCount: 0,
+    submissions: [],
+  };
+  const store = readFallbackStore();
+  if (!Array.isArray(store.assignments)) store.assignments = [];
+  store.assignments.unshift(fallback);
+  saveFallbackStore();
+  return fallback;
+}
+
+export async function deleteClassroomAssignment(input: {
+  assignmentId: string;
+  dosenId: string;
+}): Promise<void> {
+  const assignmentDelegate = getDelegate("classroomAssignment");
+  if (isDatabaseReachable() && assignmentDelegate) {
+    try {
+      await assignmentDelegate.deleteMany({
+        where: { id: input.assignmentId, dosenId: input.dosenId },
+      });
+      return;
+    } catch (err) {
+      markDatabaseUnreachable(err);
+    }
+  }
+
+  const store = readFallbackStore();
+  if (Array.isArray(store.assignments)) {
+    const idx = store.assignments.findIndex(
+      (a) => a.id === input.assignmentId && a.dosenId === input.dosenId,
+    );
+    if (idx >= 0) {
+      store.assignments.splice(idx, 1);
+      saveFallbackStore();
+    }
+  }
+}
+
+export async function listClassroomAssignments(input: {
+  classroomId: string;
+  userId: string;
+  userRole: string;
+}): Promise<ClassroomAssignmentItem[]> {
+  const assignmentDelegate = getDelegate("classroomAssignment");
+  const isStaff = input.userRole === "dosen" || input.userRole === "admin";
+
+  if (isDatabaseReachable() && assignmentDelegate) {
+    try {
+      const rows = await assignmentDelegate.findMany({
+        where: { classroomId: input.classroomId },
+        include: {
+          submissions: {
+            include: {
+              student: { select: { name: true, nimOrNip: true } },
+            },
+            orderBy: { submittedAt: "desc" },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+
+      return rows.map((row) => {
+        const subsRaw = Array.isArray(row.submissions)
+          ? (row.submissions as Array<Record<string, unknown>>)
+          : [];
+        const mappedSubs: AssignmentSubmissionItem[] = subsRaw.map((s) => {
+          const studentObj = s.student as Record<string, unknown> | undefined;
+          return {
+            id: String(s.id),
+            assignmentId: String(s.assignmentId),
+            studentId: String(s.studentId),
+            studentName: studentObj?.name ? String(studentObj.name) : "Mahasiswa",
+            studentNim: studentObj?.nimOrNip ? String(studentObj.nimOrNip) : "-",
+            content: String(s.content || ""),
+            status: String(s.status || "Dikumpulkan") as AssignmentSubmissionItem["status"],
+            feedback: s.feedback ? String(s.feedback) : null,
+            submittedAt: new Date(String(s.submittedAt || Date.now())).toISOString(),
+          };
+        });
+
+        const mySub = mappedSubs.find((s) => s.studentId === input.userId) || null;
+
+        return {
+          id: String(row.id),
+          classroomId: String(row.classroomId),
+          dosenId: String(row.dosenId),
+          title: String(row.title),
+          description: String(row.description),
+          dueDate: row.dueDate ? new Date(String(row.dueDate)).toISOString() : null,
+          createdAt: new Date(String(row.createdAt || Date.now())).toISOString(),
+          submissionCount: mappedSubs.length,
+          mySubmission: isStaff ? null : mySub,
+          submissions: isStaff ? mappedSubs : undefined,
+        };
+      });
+    } catch (err) {
+      markDatabaseUnreachable(err);
+    }
+  }
+
+  const store = readFallbackStore();
+  const assignments = Array.isArray(store.assignments) ? store.assignments : [];
+  const submissions = Array.isArray(store.submissions) ? store.submissions : [];
+
+  return assignments
+    .filter((a) => a.classroomId === input.classroomId)
+    .map((a) => {
+      const subs = submissions.filter((s) => s.assignmentId === a.id);
+      const mySub = subs.find((s) => s.studentId === input.userId) || null;
+      return {
+        ...a,
+        submissionCount: subs.length,
+        mySubmission: isStaff ? null : mySub,
+        submissions: isStaff ? subs : undefined,
+      };
+    });
+}
+
+export async function submitClassroomAssignment(input: {
+  assignmentId: string;
+  studentId: string;
+  content: string;
+}): Promise<AssignmentSubmissionItem> {
+  const assignmentDelegate = getDelegate("classroomAssignment");
+  const submissionDelegate = getDelegate("assignmentSubmission");
+
+  if (isDatabaseReachable() && assignmentDelegate && submissionDelegate?.upsert) {
+    try {
+      const assignment = await assignmentDelegate.findUnique({ where: { id: input.assignmentId } });
+      if (!assignment) {
+        throw new Error("Tugas tidak ditemukan.");
+      }
+
+      const saved = await submissionDelegate.upsert({
+        where: {
+          assignmentId_studentId: {
+            assignmentId: input.assignmentId,
+            studentId: input.studentId,
+          },
+        },
+        create: {
+          assignmentId: input.assignmentId,
+          studentId: input.studentId,
+          content: input.content.trim(),
+          status: "Dikumpulkan",
+        },
+        update: {
+          content: input.content.trim(),
+          status: "Dikumpulkan",
+          submittedAt: new Date(),
+        },
+        include: {
+          student: { select: { name: true, nimOrNip: true } },
+        },
+      });
+
+      // Record activity for lecturer monitoring log
+      await prisma.learningActivity
+        .create({
+          data: {
+            userId: input.studentId,
+            classroomId: String(assignment.classroomId),
+            type: "module_step",
+            title: `Mengumpulkan Tugas: ${String(assignment.title)}`,
+            description: input.content.trim().slice(0, 180),
+            xpEarned: 25,
+            metadata: JSON.stringify({
+              assignmentId: input.assignmentId,
+              classroomId: String(assignment.classroomId),
+            }),
+          } as unknown as Parameters<typeof prisma.learningActivity.create>[0]["data"],
+        })
+        .catch(() => {});
+
+      const studentObj = saved.student as Record<string, unknown> | undefined;
+      return {
+        id: String(saved.id),
+        assignmentId: String(saved.assignmentId),
+        studentId: String(saved.studentId),
+        studentName: studentObj?.name ? String(studentObj.name) : "Mahasiswa",
+        studentNim: studentObj?.nimOrNip ? String(studentObj.nimOrNip) : "-",
+        content: String(saved.content || ""),
+        status: String(saved.status || "Dikumpulkan") as AssignmentSubmissionItem["status"],
+        feedback: saved.feedback ? String(saved.feedback) : null,
+        submittedAt: new Date(String(saved.submittedAt || Date.now())).toISOString(),
+      };
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("tidak ditemukan")) {
+        throw err;
+      }
+      markDatabaseUnreachable(err);
+    }
+  }
+
+  const store = readFallbackStore();
+  if (!Array.isArray(store.submissions)) store.submissions = [];
+  const existingIdx = store.submissions.findIndex(
+    (s) => s.assignmentId === input.assignmentId && s.studentId === input.studentId,
+  );
+  const existingSub = existingIdx >= 0 ? store.submissions[existingIdx] : undefined;
+  const subItem: AssignmentSubmissionItem = {
+    id: existingSub?.id || `sub-${Date.now()}`,
+    assignmentId: input.assignmentId,
+    studentId: input.studentId,
+    studentName: "Mahasiswa",
+    studentNim: "-",
+    content: input.content.trim(),
+    status: "Dikumpulkan",
+    feedback: null,
+    submittedAt: new Date().toISOString(),
+  };
+  if (existingIdx >= 0) {
+    store.submissions[existingIdx] = subItem;
+  } else {
+    store.submissions.unshift(subItem);
+  }
+  saveFallbackStore();
+  return subItem;
+}
+
+export async function reviewAssignmentSubmission(input: {
+  submissionId: string;
+  status: "Dikumpulkan" | "Dinilai" | "Perlu Revisi";
+  feedback?: string;
+}): Promise<boolean> {
+  const submissionDelegate = getDelegate("assignmentSubmission");
+  if (isDatabaseReachable() && submissionDelegate) {
+    try {
+      await submissionDelegate.update({
+        where: { id: input.submissionId },
+        data: {
+          status: input.status,
+          feedback: input.feedback?.trim() || null,
+        },
+      });
+      return true;
+    } catch (err) {
+      markDatabaseUnreachable(err);
+    }
+  }
+
+  const store = readFallbackStore();
+  const found = (store.submissions || []).find((s) => s.id === input.submissionId);
+  if (found) {
+    found.status = input.status;
+    found.feedback = input.feedback?.trim() || null;
+    saveFallbackStore();
+    return true;
+  }
+  return false;
 }

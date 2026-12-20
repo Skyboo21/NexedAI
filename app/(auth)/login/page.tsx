@@ -1,9 +1,9 @@
 // app/(auth)/login/page.tsx
 "use client";
 
+import { AlertTriangle, Star, Trophy, Zap } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Zap, Trophy, Star, GraduationCap, BookOpen, AlertTriangle, ArrowRight } from "lucide-react";
 import { useAuthStore } from "../../../src/store/authStore";
 
 export default function LoginPage() {
@@ -87,7 +87,9 @@ export default function LoginPage() {
               <span className="text-xs font-mono text-black/50">Semester 2</span>
             </div>
             <div>
-              <p className="text-black/50 font-mono text-xs uppercase tracking-wider">Akumulasi Skor</p>
+              <p className="text-black/50 font-mono text-xs uppercase tracking-wider">
+                Akumulasi Skor
+              </p>
               <div className="flex items-baseline gap-2 mt-1">
                 <span className="text-3xl font-light tracking-tight text-black">225 XP</span>
                 <span className="bg-black text-white font-mono text-xs px-2.5 py-0.5 rounded-full">
@@ -117,8 +119,12 @@ export default function LoginPage() {
                   Pencapaian Baru
                 </span>
               </div>
-              <h4 className="text-black font-medium text-sm tracking-tight">Pakar Looping & Rekursi</h4>
-              <p className="text-black/55 text-xs">Menyelesaikan 15 recall kuis dengan akurasi 100%.</p>
+              <h4 className="text-black font-medium text-sm tracking-tight">
+                Pakar Looping & Rekursi
+              </h4>
+              <p className="text-black/55 text-xs">
+                Menyelesaikan 15 recall kuis dengan akurasi 100%.
+              </p>
             </div>
           </div>
 
@@ -130,7 +136,8 @@ export default function LoginPage() {
               ))}
             </div>
             <p className="text-black/70 text-xs leading-relaxed italic">
-              &ldquo;NexedAI membantu saya memahami konsep algoritma praktikum dalam 2 hari tanpa merasa stuck. Roadmap belajarnya sangat adaptif!&rdquo;
+              &ldquo;NexedAI membantu saya memahami konsep algoritma praktikum dalam 2 hari tanpa
+              merasa stuck. Roadmap belajarnya sangat adaptif!&rdquo;
             </p>
             <div className="flex items-center gap-2.5 pt-1">
               <div className="w-7 h-7 rounded-full bg-black text-white font-mono font-bold text-xs flex items-center justify-center">
@@ -179,54 +186,16 @@ export default function LoginPage() {
               </p>
             </div>
 
-            {/* Quick 1-Click Role Entry Bento Pills */}
-            <div className="p-4 bg-[#FAFAFA] border border-black/8 rounded-2xl space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-black/50 font-mono text-xs uppercase tracking-wider">
-                  Masuk Instan Cepat:
-                </span>
-                <span className="text-[10px] text-black/40 font-mono">Demo Auto-Fill</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <a
-                  href="/api/auth/quick-role?role=mahasiswa"
-                  className="py-2.5 px-3 bg-white hover:bg-[#F4F4F6] border border-black/8 text-black font-medium text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 text-center no-underline cursor-pointer group"
-                >
-                  <GraduationCap className="w-4 h-4 text-indigo-600 group-hover:scale-110 transition-transform shrink-0" />
-                  <span className="flex items-center gap-1">
-                    <span>Masuk Instan Mahasiswa</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
-                </a>
-                <a
-                  href="/api/auth/quick-role?role=dosen"
-                  className="py-2.5 px-3 bg-white hover:bg-[#F4F4F6] border border-black/8 text-black font-medium text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 text-center no-underline cursor-pointer group"
-                >
-                  <BookOpen className="w-4 h-4 text-indigo-600 group-hover:scale-110 transition-transform shrink-0" />
-                  <span className="flex items-center gap-1">
-                    <span>Masuk Instan Dosen</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
-                </a>
-              </div>
-            </div>
-
             {/* Global Error Banner */}
             {loginError && (
               <div
                 role="alert"
-                className="p-3.5 bg-neutral-100 border border-black/15 rounded-2xl text-black text-xs font-medium space-y-1.5"
+                className="p-3.5 bg-neutral-100 border border-black/15 rounded-2xl text-black text-xs font-medium"
               >
                 <div className="flex items-center gap-2 font-semibold">
                   <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                   <span>{loginError}</span>
                 </div>
-                <a
-                  href="/api/auth/quick-role?role=mahasiswa"
-                  className="text-[11px] text-black font-semibold underline cursor-pointer block"
-                >
-                  Gunakan akun resmi mahasiswa (Klik di sini) &rarr;
-                </a>
               </div>
             )}
 
@@ -269,7 +238,9 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      alert("Kata sandi default akun demo adalah: password123");
+                      setLoginError(
+                        "Untuk mereset kata sandi, silakan hubungi administrator atau dosen pengampu Anda.",
+                      );
                     }}
                     className="text-[11px] font-medium text-black/70 hover:text-black hover:underline bg-transparent border-none p-0 cursor-pointer"
                   >

@@ -1,7 +1,8 @@
 // app/api/user/progress/route.ts
-import { NextRequest, NextResponse } from "next/server";
+
 import type { Prisma } from "@prisma/client";
-import { prisma, isDatabaseConfigured } from "@/lib/server/db";
+import { type NextRequest, NextResponse } from "next/server";
+import { isDatabaseConfigured, prisma } from "@/lib/server/db";
 import { verifySessionToken } from "@/lib/server/sessionToken";
 
 export const dynamic = "force-dynamic";
@@ -38,11 +39,13 @@ export async function GET(request: NextRequest) {
     }
 
     // Gunakan akses dinamis agar tetap aman sebelum prisma generate ulang DLL
-    const progressDelegate = (prisma as unknown as {
-      userLearningProgress?: {
-        findMany: (args: unknown) => Promise<Array<Record<string, unknown>>>;
-      };
-    }).userLearningProgress;
+    const progressDelegate = (
+      prisma as unknown as {
+        userLearningProgress?: {
+          findMany: (args: unknown) => Promise<Array<Record<string, unknown>>>;
+        };
+      }
+    ).userLearningProgress;
 
     const moduleRows = progressDelegate
       ? await progressDelegate
@@ -133,6 +136,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await request.json().catch(() => ({}))) as {
       guestId?: string;
+      classroomId?: string | null;
       moduleKey?: string;
       moduleTitle?: string;
       completedStageIds?: number[];
@@ -164,11 +168,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const progressDelegate = (prisma as unknown as {
-      userLearningProgress?: {
-        upsert: (args: unknown) => Promise<Record<string, unknown>>;
-      };
-    }).userLearningProgress;
+    const progressDelegate = (
+      prisma as unknown as {
+        userLearningProgress?: {
+          upsert: (args: unknown) => Promise<Record<string, unknown>>;
+        };
+      }
+    ).userLearningProgress;
 
     let savedProgress: Record<string, unknown> | null = null;
 
@@ -178,6 +184,7 @@ export async function POST(request: NextRequest) {
           where: { userId_moduleKey: { userId, moduleKey } },
           create: {
             userId,
+            ...(body.classroomId ? { classroomId: body.classroomId } : {}),
             moduleKey,
             moduleTitle,
             completedStageIds: (body.completedStageIds || []) as unknown as Prisma.InputJsonValue,
@@ -186,10 +193,13 @@ export async function POST(request: NextRequest) {
             stage3Completed: Boolean(body.stage3Completed),
             stage4Completed: Boolean(body.stage4Completed),
             progressPercent: typeof body.progressPercent === "number" ? body.progressPercent : 0,
-            certificate: body.certificate ? (body.certificate as unknown as Prisma.InputJsonValue) : undefined,
+            certificate: body.certificate
+              ? (body.certificate as unknown as Prisma.InputJsonValue)
+              : undefined,
           },
           update: {
             moduleTitle,
+            ...(body.classroomId ? { classroomId: body.classroomId } : {}),
             ...(Array.isArray(body.completedStageIds)
               ? { completedStageIds: body.completedStageIds as unknown as Prisma.InputJsonValue }
               : {}),
@@ -231,12 +241,16 @@ export async function POST(request: NextRequest) {
           .create({
             data: {
               userId,
+              ...(body.classroomId ? { classroomId: body.classroomId } : {}),
               type: body.activity.type || "module_step",
               title: body.activity.title,
               description: body.activity.description,
               xpEarned: body.activity.xpEarned || 0,
               score: body.activity.score ?? null,
-              metadata: JSON.stringify({ moduleKey }),
+              metadata: JSON.stringify({
+                moduleKey,
+                ...(body.classroomId ? { classroomId: body.classroomId } : {}),
+              }),
             },
           })
           .catch(() => {});
